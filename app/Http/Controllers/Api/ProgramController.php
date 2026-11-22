@@ -91,3 +91,4 @@ class ProgramController extends Controller
 
         return $this->success($program->load('bidangs'), 'Bidang berhasil dihapus dari Program.');
     }
+}
