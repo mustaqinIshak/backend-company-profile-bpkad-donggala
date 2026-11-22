@@ -67,6 +67,28 @@ Route::post('/kontak', [KontakController::class, 'store']);
 // Tamu – public registration (loby)
 Route::post('/tamu', [TamuController::class, 'register']);
 
+// ── Master Data Target Kinerja (Read-only public) ───────────────────────
+Route::get('/bidang', [BidangController::class, 'index']);
+Route::get('/bidang/{bidang}', [BidangController::class, 'show']);
+Route::get('/program', [ProgramController::class, 'index']);
+Route::get('/program/{program}', [ProgramController::class, 'show']);
+Route::get('/kegiatan', [KegiatanController::class, 'index']);
+Route::get('/kegiatan/{kegiatan}', [KegiatanController::class, 'show']);
+Route::get('/subkegiatan', [SubkegiatanController::class, 'index']);
+Route::get('/subkegiatan/{subkegiatan}', [SubkegiatanController::class, 'show']);
+Route::get('/indikator', [IndikatorController::class, 'index']);
+Route::get('/indikator/{indikator}', [IndikatorController::class, 'show']);
+Route::get('/satuan', [SatuanController::class, 'index']);
+Route::get('/satuan/{satuan}', [SatuanController::class, 'show']);
+
+// ── SelectSearchDropdown API (for form dropdowns - public read-only) ────
+Route::get('/select-search-dropdown/bidang', [SelectSearchDropdownController::class, 'bidang']);
+Route::get('/select-search-dropdown/program', [SelectSearchDropdownController::class, 'program']);
+Route::get('/select-search-dropdown/kegiatan', [SelectSearchDropdownController::class, 'kegiatan']);
+Route::get('/select-search-dropdown/subkegiatan', [SelectSearchDropdownController::class, 'subkegiatan']);
+Route::get('/select-search-dropdown/indikator', [SelectSearchDropdownController::class, 'indikator']);
+Route::get('/select-search-dropdown/satuan', [SelectSearchDropdownController::class, 'satuan']);
+
 // ── Protected routes (require Sanctum token) ───────────────────────────
 Route::middleware('auth:sanctum')->group(function () {
 
@@ -236,27 +258,5 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/realisasi/subkegiatan/{subkegiatanId}', [RealisasiController::class, 'getBySubkegiatan']);
         Route::get('/realisasi/hierarchy/{bidangId}', [RealisasiController::class, 'getHierarchy']);
     });
-
-    // ── Master Data Target Kinerja (Read-only public) ───────────────────────
-    Route::get('/bidang', [BidangController::class, 'index']);
-    Route::get('/bidang/{bidang}', [BidangController::class, 'show']);
-    Route::get('/program', [ProgramController::class, 'index']);
-    Route::get('/program/{program}', [ProgramController::class, 'show']);
-    Route::get('/kegiatan', [KegiatanController::class, 'index']);
-    Route::get('/kegiatan/{kegiatan}', [KegiatanController::class, 'show']);
-    Route::get('/subkegiatan', [SubkegiatanController::class, 'index']);
-    Route::get('/subkegiatan/{subkegiatan}', [SubkegiatanController::class, 'show']);
-    Route::get('/indikator', [IndikatorController::class, 'index']);
-    Route::get('/indikator/{indikator}', [IndikatorController::class, 'show']);
-    Route::get('/satuan', [SatuanController::class, 'index']);
-    Route::get('/satuan/{satuan}', [SatuanController::class, 'show']);
-
-    // ── SelectSearchDropdown API (for form dropdowns) ───────────────────────
-    Route::get('/select-search-dropdown/bidang', [SelectSearchDropdownController::class, 'bidang']);
-    Route::get('/select-search-dropdown/program', [SelectSearchDropdownController::class, 'program']);
-    Route::get('/select-search-dropdown/kegiatan', [SelectSearchDropdownController::class, 'kegiatan']);
-    Route::get('/select-search-dropdown/subkegiatan', [SelectSearchDropdownController::class, 'subkegiatan']);
-    Route::get('/select-search-dropdown/indikator', [SelectSearchDropdownController::class, 'indikator']);
-    Route::get('/select-search-dropdown/satuan', [SelectSearchDropdownController::class, 'satuan']);
 });
 
