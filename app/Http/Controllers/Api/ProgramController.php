@@ -9,11 +9,14 @@ use Illuminate\Http\Request;
 class ProgramController extends Controller
 {
     /**
-     * Display a listing of the resource.
+     * Display a listing of the resource with pagination
      */
-    public function index()
+    public function index(Request $request)
     {
-        return $this->success(Program::all());
+        $perPage = $request->get('per_page', 10);
+        $programs = Program::with('bidangs')->paginate($perPage);
+
+        return $this->success($programs);
     }
 
     /**
@@ -32,10 +35,11 @@ class ProgramController extends Controller
     }
 
     /**
-     * Display the specified resource.
+     * Display the specified resource
      */
     public function show(Program $program)
     {
+        $program->load('bidangs');
         return $this->success($program);
     }
 
