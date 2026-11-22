@@ -22,10 +22,12 @@ return new class extends Migration
             $table->unique(['bidang_id', 'program_id']);
         });
 
-        // Drop the foreign key and column from programs table
+        // Drop the foreign key and column from programs table (if they still exist)
         Schema::table('programs', function (Blueprint $table) {
-            $table->dropForeignKey(['bidang_id']);
-            $table->dropColumn('bidang_id');
+            if (Schema::hasColumn('programs', 'bidang_id')) {
+                $table->dropForeign(['bidang_id']);
+                $table->dropColumn('bidang_id');
+            }
         });
     }
 
