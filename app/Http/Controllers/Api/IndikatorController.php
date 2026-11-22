@@ -9,11 +9,14 @@ use Illuminate\Http\Request;
 class IndikatorController extends Controller
 {
     /**
-     * Display a listing of the resource.
+     * Display a listing of the resource with pagination
      */
-    public function index()
+    public function index(Request $request)
     {
-        return $this->success(Indikator::all());
+        $perPage = $request->get('per_page', 10);
+        $indikator = Indikator::paginate($perPage);
+
+        return $this->success($indikator);
     }
 
     /**

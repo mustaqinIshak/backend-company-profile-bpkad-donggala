@@ -9,11 +9,15 @@ use Illuminate\Http\Request;
 class SubkegiatanController extends Controller
 {
     /**
-     * Display a listing of the resource.
+     * Display a listing of the resource with relationships and pagination
      */
-    public function index()
+    public function index(Request $request)
     {
-        return $this->success(Subkegiatan::all());
+        $perPage = $request->get('per_page', 10);
+        $subkegiatan = Subkegiatan::with('kegiatan', 'indikators')
+            ->paginate($perPage);
+
+        return $this->success($subkegiatan);
     }
 
     /**
@@ -33,10 +37,11 @@ class SubkegiatanController extends Controller
     }
 
     /**
-     * Display the specified resource.
+     * Display the specified resource with relationships
      */
     public function show(Subkegiatan $subkegiatan)
     {
+        $subkegiatan->load('kegiatan', 'indikators');
         return $this->success($subkegiatan);
     }
 

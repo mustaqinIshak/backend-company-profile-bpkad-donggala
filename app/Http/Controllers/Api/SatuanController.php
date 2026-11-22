@@ -9,11 +9,14 @@ use Illuminate\Http\Request;
 class SatuanController extends Controller
 {
     /**
-     * Display a listing of the resource.
+     * Display a listing of the resource with pagination
      */
-    public function index()
+    public function index(Request $request)
     {
-        return $this->success(Satuan::all());
+        $perPage = $request->get('per_page', 10);
+        $satuan = Satuan::paginate($perPage);
+
+        return $this->success($satuan);
     }
 
     /**
