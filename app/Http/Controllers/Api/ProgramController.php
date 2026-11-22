@@ -9,12 +9,19 @@ use Illuminate\Http\Request;
 class ProgramController extends Controller
 {
     /**
-     * Display a listing of the resource with pagination
+     * Display a listing of the resource with pagination and search
      */
     public function index(Request $request)
     {
         $perPage = $request->get('per_page', 10);
-        $programs = Program::with('bidangs')->paginate($perPage);
+        $search = $request->get('search', '');
+        
+        $programs = Program::with('bidangs')
+            ->when($search, function ($query) use ($search) {
+                return $query->where('kode', 'like', "%{$search}%")
+                             ->orWhere('nama', 'like', "%{$search}%");
+            })
+            ->paginate($perPage);
 
         return $this->success($programs);
     }

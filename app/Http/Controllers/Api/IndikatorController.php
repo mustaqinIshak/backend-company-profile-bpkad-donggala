@@ -9,12 +9,17 @@ use Illuminate\Http\Request;
 class IndikatorController extends Controller
 {
     /**
-     * Display a listing of the resource with pagination
+     * Display a listing of the resource with pagination and search
      */
     public function index(Request $request)
     {
         $perPage = $request->get('per_page', 10);
-        $indikator = Indikator::paginate($perPage);
+        $search = $request->get('search', '');
+        
+        $indikator = Indikator::when($search, function ($query) use ($search) {
+                                return $query->where('nama', 'like', "%{$search}%");
+                            })
+                            ->paginate($perPage);
 
         return $this->success($indikator);
     }

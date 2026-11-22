@@ -9,12 +9,17 @@ use Illuminate\Http\Request;
 class BidangController extends Controller
 {
     /**
-     * Display a listing of the resource.
+     * Display a listing of the resource with pagination and search.
      */
     public function index()
     {
         $perPage = request('per_page', 10);
-        $bidangs = Bidang::paginate($perPage);
+        $search = request('search', '');
+        
+        $bidangs = Bidang::when($search, function ($query) use ($search) {
+                            return $query->where('nama', 'like', "%{$search}%");
+                        })
+                        ->paginate($perPage);
 
         return $this->success([
             'current_page' => $bidangs->currentPage(),

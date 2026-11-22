@@ -9,12 +9,18 @@ use Illuminate\Http\Request;
 class KegiatanController extends Controller
 {
     /**
-     * Display a listing of the resource with relationships and pagination
+     * Display a listing of the resource with relationships, pagination, and search
      */
     public function index(Request $request)
     {
         $perPage = $request->get('per_page', 10);
+        $search = $request->get('search', '');
+        
         $kegiatan = Kegiatan::with('program', 'subkegiatans', 'indikators')
+            ->when($search, function ($query) use ($search) {
+                return $query->where('kode', 'like', "%{$search}%")
+                             ->orWhere('nama', 'like', "%{$search}%");
+            })
             ->paginate($perPage);
 
         return $this->success($kegiatan);

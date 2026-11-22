@@ -9,12 +9,17 @@ use Illuminate\Http\Request;
 class SatuanController extends Controller
 {
     /**
-     * Display a listing of the resource with pagination
+     * Display a listing of the resource with pagination and search
      */
     public function index(Request $request)
     {
         $perPage = $request->get('per_page', 10);
-        $satuan = Satuan::paginate($perPage);
+        $search = $request->get('search', '');
+        
+        $satuan = Satuan::when($search, function ($query) use ($search) {
+                            return $query->where('nama', 'like', "%{$search}%");
+                        })
+                        ->paginate($perPage);
 
         return $this->success($satuan);
     }
