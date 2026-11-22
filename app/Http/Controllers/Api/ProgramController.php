@@ -22,7 +22,6 @@ class ProgramController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'bidang_id' => 'required|exists:bidangs,id',
             'kode' => 'required|string|unique:programs,kode',
             'nama' => 'required|string',
         ]);
@@ -46,7 +45,6 @@ class ProgramController extends Controller
     public function update(Request $request, Program $program)
     {
         $validated = $request->validate([
-            'bidang_id' => 'sometimes|exists:bidangs,id',
             'kode' => 'sometimes|string|unique:programs,kode,'.$program->id,
             'nama' => 'sometimes|string',
         ]);
@@ -65,4 +63,31 @@ class ProgramController extends Controller
 
         return $this->success(null, 'Program berhasil dihapus.');
     }
-}
+
+    /**
+     * Attach bidang(s) to program
+     */
+    public function attachBidang(Request $request, Program $program)
+    {
+        $validated = $request->validate([
+            'bidang_id' => 'required|exists:bidangs,id',
+        ]);
+
+        $program->bidangs()->attach($validated['bidang_id']);
+
+        return $this->success($program->load('bidangs'), 'Bidang berhasil ditambahkan ke Program.');
+    }
+
+    /**
+     * Detach bidang from program
+     */
+    public function detachBidang(Request $request, Program $program)
+    {
+        $validated = $request->validate([
+            'bidang_id' => 'required|exists:bidangs,id',
+        ]);
+
+        $program->bidangs()->detach($validated['bidang_id']);
+
+        return $this->success($program->load('bidangs'), 'Bidang berhasil dihapus dari Program.');
+    }

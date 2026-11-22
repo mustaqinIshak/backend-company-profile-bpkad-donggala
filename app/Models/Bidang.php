@@ -19,6 +19,6 @@ class Bidang extends Model
 
     public function programs()
     {
-        return $this->hasMany(Program::class);
+        return $this->belongsToMany(Program::class, 'bidang_program', 'bidang_id', 'program_id')->withTimestamps();
     }
 }

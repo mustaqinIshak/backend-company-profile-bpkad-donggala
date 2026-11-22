@@ -151,7 +151,6 @@ Authorization: Bearer {token}
 ```json
 {
   "id": "integer (auto-increment)",
-  "bidang_id": "integer (FK -> bidangs.id, required)",
   "kode": "string (required, unique, max 20)",
   "nama": "string (required, max 255)",
   "deleted_at": "timestamp (soft delete)",
@@ -160,17 +159,20 @@ Authorization: Bearer {token}
 }
 ```
 
+**Relationship:** Program adalah Many-to-Many dengan Bidang (melalui pivot table `bidang_program`)
+- Satu Program bisa untuk banyak Bidang
+- Satu Bidang bisa memiliki banyak Program
+
 ### API Endpoints
 
 #### CREATE
 ```bash
-POST /api/programs
+POST /api/program
 Content-Type: application/json
 Authorization: Bearer {token}
 
 {
-  "bidang_id": 1,
-  "kode": "PRG-001",
+    "kode": "PRG-001",
   "nama": "Program Perencanaan Strategis"
 }
 ```
@@ -182,8 +184,7 @@ Authorization: Bearer {token}
   "message": "Program berhasil dibuat",
   "data": {
     "id": 1,
-    "bidang_id": 1,
-    "kode": "PRG-001",
+        "kode": "PRG-001",
     "nama": "Program Perencanaan Strategis",
     "created_at": "2026-11-21T17:40:38Z",
     "updated_at": "2026-11-21T17:40:38Z"
@@ -193,7 +194,7 @@ Authorization: Bearer {token}
 
 #### READ LIST (By Bidang)
 ```bash
-GET /api/programs?bidang_id=1&page=1&per_page=10
+GET /api/program?bidang_id=1&page=1&per_page=10
 Authorization: Bearer {token}
 ```
 
@@ -204,8 +205,7 @@ Authorization: Bearer {token}
   "data": [
     {
       "id": 1,
-      "bidang_id": 1,
-      "kode": "PRG-001",
+            "kode": "PRG-001",
       "nama": "Program Perencanaan Strategis",
       "bidang": {
         "id": 1,
@@ -226,7 +226,7 @@ Authorization: Bearer {token}
 
 #### READ DETAIL
 ```bash
-GET /api/programs/{id}
+GET /api/program/{id}
 Authorization: Bearer {token}
 ```
 
@@ -236,8 +236,7 @@ Authorization: Bearer {token}
   "success": true,
   "data": {
     "id": 1,
-    "bidang_id": 1,
-    "kode": "PRG-001",
+        "kode": "PRG-001",
     "nama": "Program Perencanaan Strategis",
     "bidang": {
       "id": 1,
@@ -265,20 +264,19 @@ Authorization: Bearer {token}
 
 #### UPDATE
 ```bash
-PUT /api/programs/{id}
+PUT /api/program/{id}
 Content-Type: application/json
 Authorization: Bearer {token}
 
 {
-  "bidang_id": 1,
-  "kode": "PRG-001",
+    "kode": "PRG-001",
   "nama": "Program Perencanaan Strategis Berkelanjutan"
 }
 ```
 
 #### DELETE
 ```bash
-DELETE /api/programs/{id}
+DELETE /api/program/{id}
 Authorization: Bearer {token}
 ```
 
@@ -712,7 +710,7 @@ Authorization: Bearer {token}
 
 ### Associate Indikator ke Program
 ```bash
-POST /api/programs/{id}/indikators
+POST /api/program/{id}/indikators
 Content-Type: application/json
 Authorization: Bearer {token}
 
@@ -971,7 +969,7 @@ GET /api/select-search-dropdown/satuan?search=orang
 ```javascript
 // Urutan optimal loading untuk reduce API calls:
 1. GET /api/bidangs              // Load all Bidang
-2. GET /api/programs?bidang_id=  // Load Programs by selected Bidang
+2. GET /api/program?bidang_id=  // Load Programs by selected Bidang
 3. GET /api/kegiatans?program_id= // Load Kegiatans by selected Program
 4. GET /api/subkegiatans?kegiatan_id= // Load Sub Kegiatans
 5. GET /api/indikators          // Cache all Indikators
@@ -1042,10 +1040,9 @@ Agent: Bidang dipilih ✓
 ```
 Agent: Program apa yang ingin ditambahkan ke Bidang Perencanaan?
 User: Program Strategis
-Agent: POST /api/programs 
+Agent: POST /api/program 
   {
-    "bidang_id": 1,
-    "kode": "PRG-001",
+        "kode": "PRG-001",
     "nama": "Program Strategis"
   }
 Agent: Program berhasil ditambahkan ✓

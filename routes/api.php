@@ -240,6 +240,8 @@ Route::middleware('auth:sanctum')->group(function () {
         
         // Program
         Route::apiResource('program', ProgramController::class);
+        Route::post('/program/{program}/attach-bidang', [ProgramController::class, 'attachBidang']);
+        Route::post('/program/{program}/detach-bidang', [ProgramController::class, 'detachBidang']);
         
         // Kegiatan
         Route::apiResource('kegiatan', KegiatanController::class);

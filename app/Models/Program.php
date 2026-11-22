@@ -10,7 +10,6 @@ class Program extends Model
     use SoftDeletes;
 
     protected $fillable = [
-        'bidang_id',
         'kode',
         'nama',
     ];
@@ -19,9 +18,9 @@ class Program extends Model
         'deleted_at',
     ];
 
-    public function bidang()
+    public function bidangs()
     {
-        return $this->belongsTo(Bidang::class);
+        return $this->belongsToMany(Bidang::class, 'bidang_program', 'program_id', 'bidang_id')->withTimestamps();
     }
 
     public function kegiatans()
