@@ -13,7 +13,19 @@ class BidangController extends Controller
      */
     public function index()
     {
-        return $this->success(Bidang::all());
+        $perPage = request('per_page', 10);
+        $bidangs = Bidang::paginate($perPage);
+
+        return $this->success([
+            'current_page' => $bidangs->currentPage(),
+            'last_page' => $bidangs->lastPage(),
+            'total' => $bidangs->total(),
+            'per_page' => $bidangs->perPage(),
+            'data' => $bidangs->items(),
+            'next_page_url' => $bidangs->nextPageUrl(),
+            'prev_page_url' => $bidangs->previousPageUrl(),
+            'links' => $bidangs->linkCollection(),
+        ]);
     }
 
     /**
