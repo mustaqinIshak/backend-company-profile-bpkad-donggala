@@ -38,7 +38,8 @@ services:
     networks:
       - bpkad_net
     depends_on:
-      - app
+      app:
+        condition: service_started
 
   # ─── Database (MariaDB — lebih ringan & stabil di ARM/Armbian) ───────────
   db:

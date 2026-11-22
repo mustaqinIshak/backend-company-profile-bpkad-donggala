@@ -17,6 +17,16 @@ class DatabaseSeeder extends Seeder
             PermissionSeeder::class,
         ]);
 
+        // Seed master data for target kinerja
+        $this->call([
+            BidangSeeder::class,
+            ProgramSeeder::class,
+            KegiatanSeeder::class,
+            SubkegiatanSeeder::class,
+            IndikatorSeeder::class,
+            SatuanSeeder::class,
+        ]);
+
         // Create default admin if not exists
         $admin = Admin::firstOrCreate(
             ['email' => env('ADMIN_EMAIL', 'admin@bpkad-donggala.go.id')],

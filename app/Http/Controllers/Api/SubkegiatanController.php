@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Subkegiatan;
+use Illuminate\Http\Request;
+
+class SubkegiatanController extends Controller
+{
+    /**
+     * Display a listing of the resource.
+     */
+    public function index()
+    {
+        return $this->success(Subkegiatan::all());
+    }
+
+    /**
+     * Store a newly created resource in storage.
+     */
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'kegiatan_id' => 'required|exists:kegiatans,id',
+            'kode' => 'required|string|unique:subkegiatans,kode',
+            'nama' => 'required|string',
+        ]);
+
+        $subkegiatan = Subkegiatan::create($validated);
+
+        return $this->success($subkegiatan, 'Subkegiatan berhasil ditambahkan.', 201);
+    }
+
+    /**
+     * Display the specified resource.
+     */
+    public function show(Subkegiatan $subkegiatan)
+    {
+        return $this->success($subkegiatan);
+    }
+
+    /**
+     * Update the specified resource in storage.
+     */
+    public function update(Request $request, Subkegiatan $subkegiatan)
+    {
+        $validated = $request->validate([
+            'kode' => 'required|string|unique:subkegiatans,kode,'.$subkegiatan->id,
+            'nama' => 'required|string',
+        ]);
+
+        $subkegiatan->update($validated);
+
+        return $this->success($subkegiatan, 'Subkegiatan berhasil diperbarui.');
+    }
+
+    /**
+     * Remove the specified resource from storage.
+     */
+    public function destroy(Subkegiatan $subkegiatan)
+    {
+        $subkegiatan->delete();
+
+        return $this->success(null, 'Subkegiatan berhasil dihapus.');
+    }
+}
