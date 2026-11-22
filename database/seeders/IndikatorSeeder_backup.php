@@ -14,12 +14,7 @@ class IndikatorSeeder extends Seeder
     public function run(): void
     {
         $indikators = [
-            ['nama' => 'Jumlah Peserta'],
-            ['nama' => 'Tingkat Kepuasan'],
-            ['nama' => 'Efektivitas Program'],
-            ['nama' => 'Persentase Kehadiran'],
-            ['nama' => 'Jumlah Lulusan'],
-            ['nama' => 'Rating Kepuasan Peserta'],
+            ['nama' => 'Persentase terlaksananya penunjang urusan pemerintahan'],
             ['nama' => 'Persentase Jumlah Dokumen Administrasi Kepegawaian Perangkat Daerah'],
             ['nama' => 'Jumlah Dokumen Hasil Koordinasi dan Pelaksanaaan Sistem Informasi Kepegawaian'],
             ['nama' => 'Persentase Jumlah Dokumen Administrasi Umum Perangkat Daerah'],
