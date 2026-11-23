@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Controller;
 use App\Models\Realisasi;
 use App\Models\Subkegiatan;
 use App\Models\Indikator;
