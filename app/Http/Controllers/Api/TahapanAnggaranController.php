@@ -20,14 +20,22 @@ class TahapanAnggaranController extends Controller
     public function index(Request $request): JsonResponse
     {
         $tahun = $request->query('tahun', date('Y'));
+        $page = $request->query('page', 1);
+        $perPage = $request->query('per_page', 10);
+
         $tahapans = TahapanAnggaran::where('tahun_anggaran', $tahun)
             ->orderBy('urutan')
-            ->get();
+            ->paginate($perPage, ['*'], 'page', $page);
 
-        return response()->json([
-            'message' => 'Tahapan anggaran retrieved successfully',
-            'data' => $tahapans
-        ]);
+        return $this->success([
+            'current_page' => $tahapans->currentPage(),
+            'last_page' => $tahapans->lastPage(),
+            'total' => $tahapans->total(),
+            'per_page' => $tahapans->perPage(),
+            'data' => $tahapans->items(),
+            'next_page_url' => $tahapans->nextPageUrl(),
+            'prev_page_url' => $tahapans->previousPageUrl(),
+        ], 'Tahapan anggaran retrieved successfully');
     }
 
     public function store(Request $request): JsonResponse
@@ -37,14 +45,12 @@ class TahapanAnggaranController extends Controller
             'nama_tahapan' => 'required|string|max:255',
             'urutan' => 'required|integer|min:1|max:5',
             'berlaku_mulai_triwulan' => 'required|integer|min:1|max:4',
+            'is_active' => 'required|boolean'
         ]);
 
         $tahapan = TahapanAnggaran::create($validated);
 
-        return response()->json([
-            'message' => 'Tahapan anggaran created successfully',
-            'data' => $tahapan
-        ], 201);
+        return $this->success($tahapan, 'Tahapan anggaran created successfully', 201);
     }
 
     public function show($id): JsonResponse
@@ -52,13 +58,10 @@ class TahapanAnggaranController extends Controller
         $tahapan = TahapanAnggaran::find($id);
 
         if (!$tahapan) {
-            return response()->json(['message' => 'Tahapan anggaran not found'], 404);
+            return $this->error('Tahapan anggaran not found', 404);
         }
 
-        return response()->json([
-            'message' => 'Tahapan anggaran retrieved successfully',
-            'data' => $tahapan
-        ]);
+        return $this->success($tahapan, 'Tahapan anggaran retrieved successfully');
     }
 
     public function update(Request $request, $id): JsonResponse
@@ -66,7 +69,7 @@ class TahapanAnggaranController extends Controller
         $tahapan = TahapanAnggaran::find($id);
 
         if (!$tahapan) {
-            return response()->json(['message' => 'Tahapan anggaran not found'], 404);
+            return $this->error('Tahapan anggaran not found', 404);
         }
 
         $validated = $request->validate([
@@ -85,10 +88,7 @@ class TahapanAnggaranController extends Controller
 
         $tahapan->update($validated);
 
-        return response()->json([
-            'message' => 'Tahapan anggaran updated successfully',
-            'data' => $tahapan
-        ]);
+        return $this->success($tahapan, 'Tahapan anggaran updated successfully');
     }
 
     public function destroy($id): JsonResponse
@@ -96,12 +96,12 @@ class TahapanAnggaranController extends Controller
         $tahapan = TahapanAnggaran::find($id);
 
         if (!$tahapan) {
-            return response()->json(['message' => 'Tahapan anggaran not found'], 404);
+            return $this->error('Tahapan anggaran not found', 404);
         }
 
         $tahapan->delete();
 
-        return response()->json(['message' => 'Tahapan anggaran deleted successfully']);
+        return $this->success(null, 'Tahapan anggaran deleted successfully');
     }
 
     public function cloneFromPrevious($targetTahapanId, $sourceTahapanId): JsonResponse
@@ -110,14 +110,14 @@ class TahapanAnggaranController extends Controller
         $sourceTahapan = TahapanAnggaran::find($sourceTahapanId);
 
         if (!$targetTahapan || !$sourceTahapan) {
-            return response()->json(['message' => 'Tahapan anggaran not found'], 404);
+            return $this->error('Tahapan anggaran not found', 404);
         }
 
         try {
             $this->kerangkaService->cloneTahapan($sourceTahapan, $targetTahapan);
-            return response()->json(['message' => 'Tahapan anggaran cloned successfully']);
+            return $this->success(['source_tahapan_id' => $sourceTahapan->id, 'target_tahapan_id' => $targetTahapan->id], 'Tahapan anggaran cloned successfully');
         } catch (\Exception $e) {
-            return response()->json(['message' => 'Clone failed: ' . $e->getMessage()], 500);
+            return $this->error('Clone failed: ' . $e->getMessage(), 500);
         }
     }
 }

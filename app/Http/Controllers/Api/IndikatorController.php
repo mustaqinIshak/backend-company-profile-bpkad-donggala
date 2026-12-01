@@ -19,6 +19,7 @@ class IndikatorController extends Controller
         $indikator = Indikator::when($search, function ($query) use ($search) {
                                 return $query->where('nama', 'like', "%{$search}%");
                             })
+                            ->orderBy('id', 'desc')
                             ->paginate($perPage);
 
         return $this->success($indikator);

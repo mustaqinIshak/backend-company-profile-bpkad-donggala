@@ -16,6 +16,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // behind SSL termination
 	$middleware->trustProxies(at: '*');
 
+        // For API-only: redirect guests to login route is not applicable
+        // Error handling is done via exception handler (returns JSON 401)
+        $middleware->redirectGuestsTo(fn () => null);
+
         $middleware->api(prepend: [
             // 1. Decrypt incoming cookies before our middleware reads them
             \Illuminate\Cookie\Middleware\EncryptCookies::class,

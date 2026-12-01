@@ -28,12 +28,14 @@ class AuthController extends Controller
         // Revoke all previous tokens
         $admin->tokens()->delete();
 
-        // Eager-load roles untuk permission calculation
-        $admin->load('roles');
+        // Eager-load roles & bidangs untuk permission calculation
+        $admin->load('roles', 'bidangs');
 
         $token = $admin->createToken('api-token')->plainTextToken;
 
         // Set token as httpOnly, Secure cookie — token never exposed to JavaScript
+        // For development with frontend on different port: use 'lax' sameSite
+        // For production with same domain: use 'strict' sameSite
         $cookie = cookie(
             name: 'auth_token',
             value: $token,
@@ -43,7 +45,7 @@ class AuthController extends Controller
             secure: app()->environment('production'),        // HTTPS only in production
             httpOnly: true,
             raw: false,
-            sameSite: 'strict',
+            sameSite: app()->environment('production') ? 'strict' : 'lax',
         );
 
         return $this->success([
@@ -56,6 +58,16 @@ class AuthController extends Controller
                     'name'         => $r->name,
                     'display_name' => $r->display_name,
                 ]),
+                'bidangs'     => $admin->bidangs->map(fn($b) => [
+                    'id'         => $b->id,
+                    'name'       => $b->nama,  // ← Change from $b->name to $b->nama
+                    'is_primary' => (bool) $b->pivot->is_primary,
+                ]),
+                'primary_bidang' => $admin->bidangs->firstWhere('pivot.is_primary', true) ? [
+                    'id'   => $admin->bidangs->firstWhere('pivot.is_primary', true)->id,
+                    'name' => $admin->bidangs->firstWhere('pivot.is_primary', true)->nama,
+                ] : null,
+                'bidang_count'   => $admin->bidangs->count(),
                 'permissions' => $admin->getPermissions()->all(),
             ],
         ], 'Login berhasil.')->cookie($cookie);
@@ -63,12 +75,22 @@ class AuthController extends Controller
 
     public function me(Request $request)
     {
-        $user = $request->user()->load('roles:id,name,display_name');
+        $user = $request->user()->load('roles:id,name,display_name', 'bidangs');
         return $this->success([
-            'id'          => $user->id,
-            'name'        => $user->name,
-            'email'       => $user->email,
-            'roles'       => $user->roles,
+            'id'             => $user->id,
+            'name'           => $user->name,
+            'email'          => $user->email,
+            'roles'          => $user->roles,
+            'bidangs'        => $user->bidangs->map(fn($b) => [
+                'id'         => $b->id,
+                'name'       => $b->nama,
+                'is_primary' => (bool) $b->pivot->is_primary,
+            ]),
+            'primary_bidang' => $user->bidangs->firstWhere('pivot.is_primary', true) ? [
+                'id'   => $user->bidangs->firstWhere('pivot.is_primary', true)->id,
+                'name' => $user->bidangs->firstWhere('pivot.is_primary', true)->nama,
+            ] : null,
+            'bidang_count'   => $user->bidangs->count(),
             // PBAC: permission yang dimiliki user ini (digunakan frontend untuk gate UI)
             'permissions' => $user->getPermissions()->all(),
         ]);

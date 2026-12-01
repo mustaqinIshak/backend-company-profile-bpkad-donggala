@@ -21,6 +21,7 @@ class ProgramController extends Controller
                 return $query->where('kode', 'like', "%{$search}%")
                              ->orWhere('nama', 'like', "%{$search}%");
             })
+            ->orderBy('id', 'desc')
             ->paginate($perPage);
 
         return $this->success($programs);

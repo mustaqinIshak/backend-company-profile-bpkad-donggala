@@ -19,32 +19,47 @@ class KerangkaKinerjaController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        $user = auth()->user();
         $tahun = $request->query('tahun', date('Y'));
         $bidangId = $request->query('bidang_id');
 
         $query = KerangkaKinerja::where('tahun_anggaran', $tahun)
             ->with(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas', 'realisasiKinerjas']);
 
-        if ($bidangId) {
+        // ✓ Authorization: Filter by user's bidangs if not super_admin
+        if (!$user->hasRole('super_admin')) {
+            $bidangIds = $user->getBidangIds();
+            $query->whereIn('bidang_id', $bidangIds);
+        } elseif ($bidangId) {
+            // Super admin can filter by specific bidang
+            $query->where('bidang_id', $bidangId);
+        }
+
+        // If non-super-admin provide bidang_id, verify they have access
+        if (!$user->hasRole('super_admin') && $bidangId) {
+            if (!$user->canAccessBidang($bidangId)) {
+                return $this->error('Anda tidak memiliki akses ke bidang ini', 403);
+            }
             $query->where('bidang_id', $bidangId);
         }
 
         $kerangkas = $query->orderBy('jenis_level')->paginate(50);
 
-        return response()->json([
-            'message' => 'Kerangka kinerja retrieved successfully',
+        return $this->success([
+            'current_page' => $kerangkas->currentPage(),
+            'last_page' => $kerangkas->lastPage(),
+            'total' => $kerangkas->total(),
+            'per_page' => $kerangkas->perPage(),
             'data' => $kerangkas->items(),
-            'pagination' => [
-                'total' => $kerangkas->total(),
-                'per_page' => $kerangkas->perPage(),
-                'current_page' => $kerangkas->currentPage(),
-                'last_page' => $kerangkas->lastPage(),
-            ]
-        ]);
+            'next_page_url' => $kerangkas->nextPageUrl(),
+            'prev_page_url' => $kerangkas->previousPageUrl(),
+        ], 'Kerangka kinerja retrieved successfully', 200);
     }
 
     public function store(Request $request): JsonResponse
     {
+        $user = auth()->user();
+
         $validated = $request->validate([
             'tahun_anggaran' => 'required|integer',
             'bidang_id' => 'required|exists:bidangs,id',
@@ -56,51 +71,73 @@ class KerangkaKinerjaController extends Controller
             'sifat_indikator' => 'sometimes|in:kumulatif,non_kumulatif',
             'target_capaian' => 'sometimes|numeric|min:0',
             'satuan' => 'nullable|string|max:50',
-            'pagu_anggaran' => 'sometimes|numeric|min:0',
+            'pagu_indikatif' => 'sometimes|numeric|min:0',
             'dasar_perubahan' => 'nullable|string',
         ]);
+
+        // ✓ Authorization check
+        if (!$user->hasRole('super_admin')) {
+            if (!$user->canAccessBidang($validated['bidang_id'])) {
+                return $this->error('Anda tidak memiliki akses ke bidang ini', 403);
+            }
+        }
 
         try {
             $kerangka = $this->kerangkaService->saveOrUpdateKerangka($validated);
 
-            return response()->json([
-                'message' => 'Kerangka kinerja saved successfully',
-                'data' => $kerangka->load(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas', 'realisasiKinerjas'])
-            ], 201);
+            return $this->success(
+                $kerangka->load(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas', 'realisasiKinerjas']),
+                'Kerangka kinerja saved successfully',
+                201
+            );
         } catch (\Exception $e) {
-            return response()->json([
-                'message' => 'Save failed: ' . $e->getMessage()
-            ], 500);
+            return $this->error('Save failed: ' . $e->getMessage(), 500);
         }
     }
 
     public function show($id): JsonResponse
     {
+        $user = auth()->user();
         $kerangka = KerangkaKinerja::with(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas', 'realisasiKinerjas'])->find($id);
 
         if (!$kerangka) {
-            return response()->json(['message' => 'Kerangka kinerja not found'], 404);
+            return $this->error('Kerangka kinerja not found', 404);
         }
 
-        return response()->json([
-            'message' => 'Kerangka kinerja retrieved successfully',
-            'data' => $kerangka
-        ]);
+        // ✓ Authorization check
+        if (!$user->hasRole('super_admin')) {
+            if (!$user->canAccessBidang($kerangka->bidang_id)) {
+                return $this->error('Anda tidak memiliki akses ke kerangka kinerja ini', 403);
+            }
+        }
+
+        return $this->success(
+            $kerangka,
+            'Kerangka kinerja retrieved successfully'
+        );
     }
 
     public function update(Request $request, $id): JsonResponse
     {
+        $user = auth()->user();
         $kerangka = KerangkaKinerja::find($id);
 
         if (!$kerangka) {
-            return response()->json(['message' => 'Kerangka kinerja not found'], 404);
+            return $this->error('Kerangka kinerja not found', 404);
+        }
+
+        // ✓ Authorization check
+        if (!$user->hasRole('super_admin')) {
+            if (!$user->canAccessBidang($kerangka->bidang_id)) {
+                return $this->error('Anda tidak memiliki akses ke kerangka kinerja ini', 403);
+            }
         }
 
         $validated = $request->validate([
             'sifat_indikator' => 'sometimes|in:kumulatif,non_kumulatif',
             'target_capaian' => 'sometimes|numeric|min:0',
             'satuan' => 'nullable|string|max:50',
-            'pagu_anggaran' => 'sometimes|numeric|min:0',
+            'pagu_indikatif' => 'sometimes|numeric|min:0',
             'dasar_perubahan' => 'nullable|string',
         ]);
 
@@ -115,27 +152,36 @@ class KerangkaKinerjaController extends Controller
         try {
             $kerangka = $this->kerangkaService->saveOrUpdateKerangka($validated);
 
-            return response()->json([
-                'message' => 'Kerangka kinerja updated successfully',
-                'data' => $kerangka->load(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas', 'realisasiKinerjas'])
-            ]);
+            return $this->success(
+                $kerangka->load(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas', 'realisasiKinerjas']),
+                'Kerangka kinerja updated successfully'
+            );
         } catch (\Exception $e) {
-            return response()->json([
-                'message' => 'Update failed: ' . $e->getMessage()
-            ], 500);
+            return $this->error('Update failed: ' . $e->getMessage(), 500);
         }
     }
 
     public function destroy($id): JsonResponse
     {
+        $user = auth()->user();
         $kerangka = KerangkaKinerja::find($id);
 
         if (!$kerangka) {
-            return response()->json(['message' => 'Kerangka kinerja not found'], 404);
+            return $this->error('Kerangka kinerja not found', 404);
+        }
+
+        // ✓ Authorization check
+        if (!$user->hasRole('super_admin')) {
+            if (!$user->canAccessBidang($kerangka->bidang_id)) {
+                return $this->error('Anda tidak memiliki akses ke kerangka kinerja ini', 403);
+            }
         }
 
         $kerangka->delete();
 
-        return response()->json(['message' => 'Kerangka kinerja deleted successfully']);
+        return $this->success(
+            null,
+            'Kerangka kinerja deleted successfully'
+        );
     }
 }

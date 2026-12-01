@@ -19,6 +19,7 @@ class SatuanController extends Controller
         $satuan = Satuan::when($search, function ($query) use ($search) {
                             return $query->where('nama', 'like', "%{$search}%");
                         })
+                        ->orderBy('id', 'desc')
                         ->paginate($perPage);
 
         return $this->success($satuan);

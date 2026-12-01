@@ -37,6 +37,26 @@ class Admin extends Authenticatable
         return $this->belongsToMany(Role::class);
     }
 
+    public function bidangs(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            Bidang::class,
+            'user_bidangs',
+            'user_id',
+            'bidang_id'
+        )
+        ->withPivot('is_primary')
+        ->withTimestamps()
+        ->wherePivotNull('deleted_at');
+    }
+
+    public function primaryBidang()
+    {
+        return $this->bidangs()
+            ->wherePivot('is_primary', true)
+            ->first();
+    }
+
     // ── Role helpers ────────────────────────────────────────────────────
 
     public function hasRole(string $role): bool
@@ -50,6 +70,33 @@ class Admin extends Authenticatable
     }
 
     // ── Permission helpers (PBAC) ────────────────────────────────────────
+
+    /**
+     * Get all bidang IDs that this user has access to
+     */
+    public function getBidangIds(): array
+    {
+        return $this->bidangs()->pluck('bidang_id')->toArray();
+    }
+
+    /**
+     * Get the ID of the primary bidang for this user
+     */
+    public function getPrimaryBidangId(): ?int
+    {
+        return $this->bidangs()
+            ->wherePivot('is_primary', true)
+            ->pluck('bidang_id')
+            ->first();
+    }
+
+    /**
+     * Check if user can access a specific bidang
+     */
+    public function canAccessBidang($bidangId): bool
+    {
+        return in_array($bidangId, $this->getBidangIds());
+    }
 
     /**
      * Kembalikan semua permission yang dimiliki admin ini

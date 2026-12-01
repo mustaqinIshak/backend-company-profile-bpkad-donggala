@@ -21,4 +21,9 @@ class Bidang extends Model
     {
         return $this->belongsToMany(Program::class, 'bidang_program', 'bidang_id', 'program_id')->withTimestamps();
     }
+
+    public function kerangkaKinerjas()
+    {
+        return $this->hasMany(KerangkaKinerja::class);
+    }
 }

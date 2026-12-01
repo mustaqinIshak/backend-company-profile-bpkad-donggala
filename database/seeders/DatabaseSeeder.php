@@ -49,5 +49,13 @@ class DatabaseSeeder extends Seeder
             $admin->roles()->attach($superAdminRole);
             $this->command->info('super_admin role assigned to: ' . $admin->email);
         }
+
+        // Assign first bidang to admin user (for super_admin, all bidangs are accessible)
+        // But we still create a user_bidang record for reference
+        $firstBidang = \App\Models\Bidang::first();
+        if ($firstBidang && !$admin->bidangs()->where('bidang_id', $firstBidang->id)->exists()) {
+            $admin->bidangs()->attach($firstBidang->id, ['is_primary' => true]);
+            $this->command->info('First bidang assigned to admin as primary');
+        }
     }
 }

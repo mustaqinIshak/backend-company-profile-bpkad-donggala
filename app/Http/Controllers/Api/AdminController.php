@@ -13,12 +13,14 @@ class AdminController extends Controller
 {
     /**
      * GET /admin/admins
-     * Daftar semua admin beserta role.
+     * Daftar semua admin beserta role dan bidang yang dimiliki.
      */
     public function index(Request $request)
     {
-        $query = Admin::with('roles:id,name,display_name')
-            ->select('id', 'name', 'email', 'created_at');
+        $query = Admin::with([
+            'roles:id,name,display_name',
+            'bidangs',  // Load full bidangs relationship with pivot
+        ])->select('id', 'name', 'email', 'created_at');
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -33,6 +35,20 @@ class AdminController extends Controller
         }
 
         $admins = $query->orderBy('name')->paginate($request->integer('per_page', 15));
+
+        // Transform data untuk menambahkan primary_bidang info
+        $admins->getCollection()->transform(function ($admin) {
+            return [
+                'id' => $admin->id,
+                'name' => $admin->name,
+                'email' => $admin->email,
+                'created_at' => $admin->created_at,
+                'roles' => $admin->roles,
+                'bidangs' => $admin->bidangs,
+                'primary_bidang' => $admin->primaryBidang(), // Bidang utama
+                'bidang_count' => $admin->bidangs->count(),
+            ];
+        });
 
         return $this->success($admins);
     }
@@ -59,22 +75,47 @@ class AdminController extends Controller
 
         $admin->roles()->sync($data['roles']);
 
-        return $this->success(
-            $admin->load('roles:id,name,display_name'),
-            'Admin berhasil dibuat.',
-            201
-        );
+        $admin->load([
+            'roles:id,name,display_name',
+            'bidangs',  // Load full bidangs relationship with pivot
+        ]);
+
+        $response = [
+            'id' => $admin->id,
+            'name' => $admin->name,
+            'email' => $admin->email,
+            'created_at' => $admin->created_at,
+            'roles' => $admin->roles,
+            'bidangs' => $admin->bidangs,
+            'primary_bidang' => $admin->primaryBidang(),
+        ];
+
+        return $this->success($response, 'Admin berhasil dibuat.', 201);
     }
 
     /**
      * GET /admin/admins/{admin}
+     * Detail admin beserta role dan bidang yang dimiliki
      */
     public function show(Admin $admin)
     {
-        return $this->success(
-            $admin->load('roles:id,name,display_name')->makeVisible([])
-                  ->makeHidden(['password', 'remember_token'])
-        );
+        $admin->load([
+            'roles:id,name,display_name',
+            'bidangs',  // Load full bidangs relationship with pivot
+        ]);
+
+        $data = [
+            'id' => $admin->id,
+            'name' => $admin->name,
+            'email' => $admin->email,
+            'created_at' => $admin->created_at,
+            'roles' => $admin->roles,
+            'bidangs' => $admin->bidangs,
+            'primary_bidang' => $admin->primaryBidang(),
+            'bidang_count' => $admin->bidangs->count(),
+        ];
+
+        return $this->success($data);
     }
 
     /**
@@ -97,10 +138,22 @@ class AdminController extends Controller
 
         $admin->update($data);
 
-        return $this->success(
-            $admin->load('roles:id,name,display_name'),
-            'Data admin diperbarui.'
-        );
+        $admin->load([
+            'roles:id,name,display_name',
+            'bidangs',  // Load full bidangs relationship with pivot
+        ]);
+
+        $response = [
+            'id' => $admin->id,
+            'name' => $admin->name,
+            'email' => $admin->email,
+            'created_at' => $admin->created_at,
+            'roles' => $admin->roles,
+            'bidangs' => $admin->bidangs,
+            'primary_bidang' => $admin->primaryBidang(),
+        ];
+
+        return $this->success($response, 'Data admin diperbarui.');
     }
 
     /**
@@ -116,10 +169,22 @@ class AdminController extends Controller
 
         $admin->roles()->sync($data['roles']);
 
-        return $this->success(
-            $admin->load('roles:id,name,display_name'),
-            'Role admin diperbarui.'
-        );
+        $admin->load([
+            'roles:id,name,display_name',
+            'bidangs',  // Load full bidangs relationship with pivot
+        ]);
+
+        $response = [
+            'id' => $admin->id,
+            'name' => $admin->name,
+            'email' => $admin->email,
+            'created_at' => $admin->created_at,
+            'roles' => $admin->roles,
+            'bidangs' => $admin->bidangs,
+            'primary_bidang' => $admin->primaryBidang(),
+        ];
+
+        return $this->success($response, 'Role admin diperbarui.');
     }
 
     /**

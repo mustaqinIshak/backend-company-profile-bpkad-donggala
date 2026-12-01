@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BeritaController;
 use App\Http\Controllers\Api\BidangController;
+use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DisposisiController;
 use App\Http\Controllers\Api\IndikatorController;
 use App\Http\Controllers\Api\JabatanController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\Api\SuratKeluarController;
 use App\Http\Controllers\Api\SuratMasukController;
 use App\Http\Controllers\Api\TahapanAnggaranController;
 use App\Http\Controllers\Api\TamuController;
+use App\Http\Controllers\Api\UserBidangController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -89,13 +91,27 @@ Route::get('/select-search-dropdown/subkegiatan', [SelectSearchDropdownControlle
 Route::get('/select-search-dropdown/indikator', [SelectSearchDropdownController::class, 'indikator']);
 Route::get('/select-search-dropdown/satuan', [SelectSearchDropdownController::class, 'satuan']);
 
+// TEST ROUTE
+Route::get('/test-auth', function () {
+    return response()->json(['message' => 'Auth middleware works!']);
+});
+
 // ── Protected routes (require Sanctum token) ───────────────────────────
-Route::middleware('auth:sanctum')->group(function () {
+// First, extract auth token from httpOnly cookie if present;
+// then authenticate with Sanctum (cookie-based auth transparent to frontend)
+Route::middleware([\App\Http\Middleware\SetTokenFromCookie::class, 'auth:sanctum'])->group(function () {
 
     // Auth
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::post('/auth/change-password', [AuthController::class, 'changePassword']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
+
+    // ── Kerangka Kinerja SelectDropdown (requires auth) ────────────────────
+    Route::get('/kerangka-kinerja/bidangs', [SelectSearchDropdownController::class, 'kerangkaKinerjaBidangs']);
+    Route::get('/kerangka-kinerja/programs', [SelectSearchDropdownController::class, 'kerangkaKinerjaProgram']);
+    Route::get('/kerangka-kinerja/kegiatan', [SelectSearchDropdownController::class, 'kerangkaKinerjaKegiatan']);
+    Route::get('/kerangka-kinerja/subkegiatan', [SelectSearchDropdownController::class, 'kerangkaKinerjaSubkegiatan']);
+    Route::get('/kerangka-kinerja/indikator', [SelectSearchDropdownController::class, 'kerangkaKinerjaIndikator']);
 
     // ── Admin management (super_admin only) ────────────────────────────
     Route::middleware('role:super_admin')->group(function () {
@@ -114,6 +130,14 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/admin/admins/{admin}', [AdminController::class, 'update']);
         Route::put('/admin/admins/{admin}/roles', [AdminController::class, 'syncRoles']);
         Route::delete('/admin/admins/{admin}', [AdminController::class, 'destroy']);
+
+        // User Bidang Management (assign bidang to user)
+        Route::get('/users/{user}/bidangs', [UserBidangController::class, 'index']);
+        Route::post('/users/{user}/bidangs', [UserBidangController::class, 'store']);
+        Route::get('/users/{user}/bidangs/{userBidang}', [UserBidangController::class, 'show']);
+        Route::put('/users/{user}/bidangs/{bidangId}', [UserBidangController::class, 'update']);
+        Route::patch('/users/{user}/bidangs/{bidangId}/set-primary', [UserBidangController::class, 'setPrimary']);
+        Route::delete('/users/{user}/bidangs/{bidangId}', [UserBidangController::class, 'destroy']);
     });
 
     // ── Content management (admin, super_admin) ─────────────────────────
@@ -222,6 +246,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/kerangka-kinerja/{id}', [KerangkaKinerjaController::class, 'destroy']);
 
         // Realisasi Kinerja Input (Quarterly)
+        Route::get('/realisasi-kinerja', [RealisasiKinerjaController::class, 'index']);
         Route::post('/realisasi-kinerja', [RealisasiKinerjaController::class, 'store']);
         Route::get('/realisasi-kinerja/{id}', [RealisasiKinerjaController::class, 'show']);
         Route::put('/realisasi-kinerja/{id}', [RealisasiKinerjaController::class, 'update']);
@@ -230,6 +255,13 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Laporan Realisasi Tahunan
         Route::get('/laporan-realisasi-tahunan', [LaporanRealisasiController::class, 'getLaporanTahunan']);
+        Route::get('/laporan-realisasi-tahunan/export-excel', [LaporanRealisasiController::class, 'exportExcel']);
+
+        // Dashboard & Forecasting Analytics
+        Route::get('/dashboard/ringkasan-kinerja', [DashboardController::class, 'ringkasanKinerja']);
+        Route::get('/dashboard/forecast', [DashboardController::class, 'forecast']);
+        Route::get('/dashboard/forecast/{kerangkaKinerjaId}', [DashboardController::class, 'forecastSingle']);
+        Route::get('/dashboard/complete', [DashboardController::class, 'dashboardComplete']);
     });
 
     // ── Master Data Target Kinerja ────────────────────────────────────────

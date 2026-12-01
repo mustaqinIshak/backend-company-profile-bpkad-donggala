@@ -31,4 +31,9 @@ class RealisasiKinerja extends Model
     {
         return $this->belongsTo(KerangkaKinerja::class);
     }
+
+    public function creator()
+    {
+        return $this->belongsTo(Admin::class, 'created_by_id');
+    }
 }

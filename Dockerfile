@@ -1,4 +1,4 @@
-FROM php:8.2-fpm-alpine
+FROM php:8.3-fpm-alpine
 
 # Install system dependencies
 RUN apk add --no-cache \
@@ -6,6 +6,7 @@ RUN apk add --no-cache \
     libzip-dev \
     libxml2-dev \
     oniguruma-dev \
+    icu-dev \
     zip \
     unzip \
     curl \
@@ -22,7 +23,8 @@ RUN docker-php-ext-install \
     bcmath \
     gd \
     zip \
-    xml
+    xml \
+    intl
 
 # Install Composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
@@ -54,11 +56,8 @@ RUN mkdir -p /var/www/html/storage/logs \
     && chmod -R 755 /var/www/html/storage/app/public \
     && chmod -R 775 /var/www/html/bootstrap/cache
 
-COPY --chown=www-data:www-data docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
-
 USER www-data
 
 EXPOSE 9000
 
-ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["php-fpm"]

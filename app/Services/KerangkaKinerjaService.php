@@ -27,8 +27,8 @@ class KerangkaKinerjaService
                 $data
             );
 
-            // Simpan ke riwayat pagu jika pagu_anggaran ada
-            if (isset($data['pagu_anggaran']) && $data['jenis_level'] === 'sub_kegiatan') {
+            // Simpan ke riwayat pagu jika pagu_indikatif ada
+            if (isset($data['pagu_indikatif']) && $data['jenis_level'] === 'sub_kegiatan') {
                 $activeTahapan = TahapanAnggaran::where('tahun_anggaran', $data['tahun_anggaran'])
                     ->where('is_active', true)
                     ->first();
@@ -41,13 +41,13 @@ class KerangkaKinerjaService
                         ],
                         [
                             'target_capaian' => $data['target_capaian'] ?? 0,
-                            'pagu_anggaran' => $data['pagu_anggaran'] ?? 0,
+                            'pagu_anggaran' => $data['pagu_indikatif'] ?? 0,
                             'dasar_perubahan' => $data['dasar_perubahan'] ?? null,
                         ]
                     );
 
                     // Update pagu_indikatif di kerangka jika tahapan aktif
-                    $kerangka->update(['pagu_indikatif' => $data['pagu_anggaran'] ?? 0]);
+                    $kerangka->update(['pagu_indikatif' => $data['pagu_indikatif'] ?? 0]);
                 }
             }
 

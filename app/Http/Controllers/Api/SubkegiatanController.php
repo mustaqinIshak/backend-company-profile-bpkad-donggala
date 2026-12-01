@@ -21,6 +21,7 @@ class SubkegiatanController extends Controller
                 return $query->where('kode', 'like', "%{$search}%")
                              ->orWhere('nama', 'like', "%{$search}%");
             })
+            ->orderBy('id', 'desc')
             ->paginate($perPage);
 
         return $this->success($subkegiatan);
@@ -57,8 +58,9 @@ class SubkegiatanController extends Controller
     public function update(Request $request, Subkegiatan $subkegiatan)
     {
         $validated = $request->validate([
-            'kode' => 'required|string|unique:subkegiatans,kode,'.$subkegiatan->id,
-            'nama' => 'required|string',
+            'kegiatan_id' => 'sometimes|exists:kegiatans,id',
+            'kode' => 'sometimes|string|unique:subkegiatans,kode,'.$subkegiatan->id,
+            'nama' => 'sometimes|string',
         ]);
 
         $subkegiatan->update($validated);
