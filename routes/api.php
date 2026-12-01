@@ -70,8 +70,10 @@ Route::post('/kontak', [KontakController::class, 'store']);
 Route::post('/tamu', [TamuController::class, 'register']);
 
 // ── Master Data Target Kinerja (Read-only public) ───────────────────────
-Route::get('/bidang', [BidangController::class, 'index']);
-Route::get('/bidang/{bidang}', [BidangController::class, 'show']);
+// NOTE: These are intentionally left here for TRUE public endpoints (no auth required)
+// If you need to restrict these to authenticated users only, move them to the
+// auth:sanctum group below. Currently, frontend website visitors can read these.
+// Staff-specific filtering should happen in the controller if needed.
 Route::get('/program', [ProgramController::class, 'index']);
 Route::get('/program/{program}', [ProgramController::class, 'show']);
 Route::get('/kegiatan', [KegiatanController::class, 'index']);
@@ -82,6 +84,9 @@ Route::get('/indikator', [IndikatorController::class, 'index']);
 Route::get('/indikator/{indikator}', [IndikatorController::class, 'show']);
 Route::get('/satuan', [SatuanController::class, 'index']);
 Route::get('/satuan/{satuan}', [SatuanController::class, 'show']);
+
+// MOVED BELOW: Bidang routes are now in auth:sanctum group since only authenticated
+// users (staff/admin) should access bidang for performance reporting
 
 // ── SelectSearchDropdown API (for form dropdowns - public read-only) ────
 Route::get('/select-search-dropdown/bidang', [SelectSearchDropdownController::class, 'bidang']);
@@ -106,12 +111,31 @@ Route::middleware([\App\Http\Middleware\SetTokenFromCookie::class, 'auth:sanctum
     Route::post('/auth/change-password', [AuthController::class, 'changePassword']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
 
+    // ── Bidang (read-only for all authenticated users) ─────────────────────
+    // All authenticated users can read bidang data for dropdowns and performance input
+    Route::get('/bidang', [BidangController::class, 'index']);
+    Route::get('/bidang/{bidang}', [BidangController::class, 'show']);
+
     // ── Kerangka Kinerja SelectDropdown (requires auth) ────────────────────
     Route::get('/kerangka-kinerja/bidangs', [SelectSearchDropdownController::class, 'kerangkaKinerjaBidangs']);
     Route::get('/kerangka-kinerja/programs', [SelectSearchDropdownController::class, 'kerangkaKinerjaProgram']);
     Route::get('/kerangka-kinerja/kegiatan', [SelectSearchDropdownController::class, 'kerangkaKinerjaKegiatan']);
     Route::get('/kerangka-kinerja/subkegiatan', [SelectSearchDropdownController::class, 'kerangkaKinerjaSubkegiatan']);
     Route::get('/kerangka-kinerja/indikator', [SelectSearchDropdownController::class, 'kerangkaKinerjaIndikator']);
+
+    // ── Master Data GET Routes (view_master_data permission for authenticated users) ────
+    Route::middleware('permission:view_master_data')->group(function () {
+        Route::get('/program', [ProgramController::class, 'index']);
+        Route::get('/program/{program}', [ProgramController::class, 'show']);
+        Route::get('/kegiatan', [KegiatanController::class, 'index']);
+        Route::get('/kegiatan/{kegiatan}', [KegiatanController::class, 'show']);
+        Route::get('/subkegiatan', [SubkegiatanController::class, 'index']);
+        Route::get('/subkegiatan/{subkegiatan}', [SubkegiatanController::class, 'show']);
+        Route::get('/indikator', [IndikatorController::class, 'index']);
+        Route::get('/indikator/{indikator}', [IndikatorController::class, 'show']);
+        Route::get('/satuan', [SatuanController::class, 'index']);
+        Route::get('/satuan/{satuan}', [SatuanController::class, 'show']);
+    });
 
     // ── Admin management (super_admin only) ────────────────────────────
     Route::middleware('role:super_admin')->group(function () {
@@ -140,47 +164,47 @@ Route::middleware([\App\Http\Middleware\SetTokenFromCookie::class, 'auth:sanctum
         Route::delete('/users/{user}/bidangs/{bidangId}', [UserBidangController::class, 'destroy']);
     });
 
-    // ── Content management (admin, super_admin) ─────────────────────────
-    Route::middleware('role:admin,super_admin')->group(function () {
-
-        // Profile management
+    // ── Content management (manage_profile, manage_jumbotron, etc permissions) ──
+    Route::middleware('permission:manage_profile')->group(function () {
         Route::post('/admin/profile', [ProfileController::class, 'update']);
+    });
 
-        // Jumbotron management
+    Route::middleware('permission:manage_jumbotron')->group(function () {
         Route::post('/admin/jumbotron', [JumbotronController::class, 'store']);
         Route::post('/admin/jumbotron/{jumbotron}', [JumbotronController::class, 'update']);
         Route::delete('/admin/jumbotron/{jumbotron}', [JumbotronController::class, 'destroy']);
         Route::patch('/admin/jumbotron/{jumbotron}/toggle', [JumbotronController::class, 'toggleActive']);
+    });
 
-        // Organisasi management
+    Route::middleware('permission:manage_organisasi')->group(function () {
         Route::put('/admin/organisasi/bidang/{bidang}', [OrganisasiController::class, 'storeOrUpdate']);
-
-        // Jabatan management
         Route::post('/admin/organisasi/{organisasi}/jabatan', [JabatanController::class, 'store']);
         Route::post('/admin/organisasi/{organisasi}/jabatan/{jabatan}', [JabatanController::class, 'update']);
         Route::delete('/admin/organisasi/{organisasi}/jabatan/{jabatan}', [JabatanController::class, 'destroy']);
+    });
 
-        // Berita management
+    Route::middleware('permission:manage_berita')->group(function () {
         Route::post('/admin/berita', [BeritaController::class, 'store']);
         Route::post('/admin/berita/{berita}', [BeritaController::class, 'update']);
         Route::delete('/admin/berita/{berita}', [BeritaController::class, 'destroy']);
+    });
 
-        // Layanan management
+    Route::middleware('permission:manage_layanan')->group(function () {
         Route::post('/admin/layanan', [LayananController::class, 'store']);
         Route::post('/admin/layanan/{layanan}', [LayananController::class, 'update']);
         Route::delete('/admin/layanan/{layanan}', [LayananController::class, 'destroy']);
     });
 
-    // ── Kontak inbox (admin, super_admin, resepsionis) ──────────────────
-    Route::middleware('role:admin,super_admin,resepsionis')->group(function () {
+    // ── Kontak inbox (view_kontak permission) ──────────────────────────────
+    Route::middleware('permission:view_kontak')->group(function () {
         Route::get('/admin/kontak', [KontakController::class, 'index']);
         Route::get('/admin/kontak/{kontak}', [KontakController::class, 'show']);
         Route::patch('/admin/kontak/{kontak}/status', [KontakController::class, 'updateStatus']);
         Route::delete('/admin/kontak/{kontak}', [KontakController::class, 'destroy']);
     });
 
-    // ── Tamu management (resepsionis, admin, super_admin) ───────────────
-    Route::middleware('role:resepsionis,admin,super_admin')->group(function () {
+    // ── Tamu management (view_tamu permission) ──────────────────────────────
+    Route::middleware('permission:view_tamu')->group(function () {
         Route::get('/admin/tamu', [TamuController::class, 'index']);
         Route::get('/admin/tamu/{tamu}', [TamuController::class, 'show']);
         Route::patch('/admin/tamu/{tamu}/status', [TamuController::class, 'updateStatus']);
@@ -188,8 +212,8 @@ Route::middleware([\App\Http\Middleware\SetTokenFromCookie::class, 'auth:sanctum
         Route::delete('/admin/tamu/{tamu}', [TamuController::class, 'destroy']);
     });
 
-    // ── Surat Masuk (petugas_surat, admin, super_admin) ─────────────────
-    Route::middleware('role:petugas_surat,admin,super_admin')->group(function () {
+    // ── Surat Masuk (view_surat_masuk permission) ──────────────────────────
+    Route::middleware('permission:view_surat_masuk')->group(function () {
         Route::get('/admin/surat-masuk', [SuratMasukController::class, 'index']);
         Route::post('/admin/surat-masuk', [SuratMasukController::class, 'store']);
         Route::get('/admin/surat-masuk/{suratMasuk}', [SuratMasukController::class, 'show']);
@@ -198,8 +222,8 @@ Route::middleware([\App\Http\Middleware\SetTokenFromCookie::class, 'auth:sanctum
         Route::delete('/admin/surat-masuk/{suratMasuk}', [SuratMasukController::class, 'destroy']);
     });
 
-    // ── Disposisi (petugas_surat, pimpinan, admin, super_admin) ─────────
-    Route::middleware('role:petugas_surat,pimpinan,admin,super_admin')->group(function () {
+    // ── Disposisi (view_disposisi permission) ───────────────────────────────
+    Route::middleware('permission:view_disposisi')->group(function () {
         Route::get('/admin/surat-masuk/{suratMasuk}/disposisi', [DisposisiController::class, 'index']);
         Route::post('/admin/surat-masuk/{suratMasuk}/disposisi', [DisposisiController::class, 'store']);
         Route::get('/admin/surat-masuk/{suratMasuk}/disposisi/{disposisi}', [DisposisiController::class, 'show']);
@@ -208,9 +232,8 @@ Route::middleware([\App\Http\Middleware\SetTokenFromCookie::class, 'auth:sanctum
         Route::delete('/admin/surat-masuk/{suratMasuk}/disposisi/{disposisi}', [DisposisiController::class, 'destroy']);
     });
 
-    // ── Surat Keluar ─────────────────────────────────────────────────────
-    // CRUD & kirim: petugas_surat, admin, super_admin
-    Route::middleware('role:petugas_surat,admin,super_admin')->group(function () {
+    // ── Surat Keluar (view_surat_keluar permission) ────────────────────────
+    Route::middleware('permission:view_surat_keluar')->group(function () {
         Route::get('/admin/surat-keluar', [SuratKeluarController::class, 'index']);
         Route::post('/admin/surat-keluar', [SuratKeluarController::class, 'store']);
         Route::get('/admin/surat-keluar/{suratKeluar}', [SuratKeluarController::class, 'show']);
@@ -221,43 +244,72 @@ Route::middleware([\App\Http\Middleware\SetTokenFromCookie::class, 'auth:sanctum
         Route::delete('/admin/surat-keluar/{suratKeluar}', [SuratKeluarController::class, 'destroy']);
     });
 
-    // Setujui surat keluar: pimpinan, super_admin
-    Route::middleware('role:pimpinan,super_admin')->group(function () {
+    // Setujui surat keluar: approve_surat_keluar permission only
+    Route::middleware('permission:approve_surat_keluar')->group(function () {
         Route::patch('/admin/surat-keluar/{suratKeluar}/setujui', [SuratKeluarController::class, 'setujui']);
-        // Pimpinan juga dapat melihat surat keluar
         Route::get('/admin/surat-keluar-pimpinan', [SuratKeluarController::class, 'index']);
     });
 
-    // ── Kerangka Kinerja & Realisasi (admin, super_admin) ────────────────────
-    Route::middleware('role:admin,super_admin')->group(function () {
-        // Tahapan Anggaran Management
+    // ── Tahapan Anggaran (manage_tahapan_anggaran permission) ────────────────────
+    Route::middleware('permission:manage_tahapan_anggaran')->group(function () {
         Route::get('/tahapan-anggaran', [TahapanAnggaranController::class, 'index']);
         Route::post('/tahapan-anggaran', [TahapanAnggaranController::class, 'store']);
         Route::get('/tahapan-anggaran/{id}', [TahapanAnggaranController::class, 'show']);
         Route::put('/tahapan-anggaran/{id}', [TahapanAnggaranController::class, 'update']);
         Route::delete('/tahapan-anggaran/{id}', [TahapanAnggaranController::class, 'destroy']);
         Route::post('/tahapan-anggaran/{targetTahapanId}/clone-from/{sourceTahapanId}', [TahapanAnggaranController::class, 'cloneFromPrevious']);
+    });
 
-        // Kerangka Kinerja Management
-        Route::get('/kerangka-kinerja', [KerangkaKinerjaController::class, 'index']);
+    // ── Kerangka Kinerja Management (create/edit/delete requires permission) ────
+    // Create, Update, Delete - requires permission
+    Route::middleware('permission:create_kerangka_kinerja')->group(function () {
         Route::post('/kerangka-kinerja', [KerangkaKinerjaController::class, 'store']);
-        Route::get('/kerangka-kinerja/{id}', [KerangkaKinerjaController::class, 'show']);
+    });
+
+    Route::middleware('permission:edit_kerangka_kinerja')->group(function () {
         Route::put('/kerangka-kinerja/{id}', [KerangkaKinerjaController::class, 'update']);
+    });
+
+    Route::middleware('permission:delete_kerangka_kinerja')->group(function () {
         Route::delete('/kerangka-kinerja/{id}', [KerangkaKinerjaController::class, 'destroy']);
+    });
 
-        // Realisasi Kinerja Input (Quarterly)
-        Route::get('/realisasi-kinerja', [RealisasiKinerjaController::class, 'index']);
+    // Read - requires view permission
+    Route::middleware('permission:view_kerangka_kinerja')->group(function () {
+        Route::get('/kerangka-kinerja', [KerangkaKinerjaController::class, 'index']);
+        Route::get('/kerangka-kinerja/{id}', [KerangkaKinerjaController::class, 'show']);
+    });
+
+    // ── Realisasi Kinerja Management ────────────────────────────────────
+    // Create, Update, Delete - requires permission (all staff and admin)
+    Route::middleware('permission:create_realisasi_kinerja')->group(function () {
         Route::post('/realisasi-kinerja', [RealisasiKinerjaController::class, 'store']);
-        Route::get('/realisasi-kinerja/{id}', [RealisasiKinerjaController::class, 'show']);
-        Route::put('/realisasi-kinerja/{id}', [RealisasiKinerjaController::class, 'update']);
-        Route::delete('/realisasi-kinerja/{id}', [RealisasiKinerjaController::class, 'destroy']);
-        Route::get('/realisasi-kinerja/kerangka/{kerangkaKinerjaId}', [RealisasiKinerjaController::class, 'getByKerangka']);
+    });
 
-        // Laporan Realisasi Tahunan
+    Route::middleware('permission:edit_realisasi_kinerja')->group(function () {
+        Route::put('/realisasi-kinerja/{id}', [RealisasiKinerjaController::class, 'update']);
+    });
+
+    Route::middleware('permission:delete_realisasi_kinerja')->group(function () {
+        Route::delete('/realisasi-kinerja/{id}', [RealisasiKinerjaController::class, 'destroy']);
+    });
+
+    // Read - requires view permission
+    Route::middleware('permission:view_realisasi_kinerja')->group(function () {
+        Route::get('/realisasi-kinerja/my-bidang', [RealisasiKinerjaController::class, 'getByMyBidang']);
+        Route::get('/realisasi-kinerja', [RealisasiKinerjaController::class, 'index']);
+        Route::get('/realisasi-kinerja/{id}', [RealisasiKinerjaController::class, 'show']);
+        Route::get('/realisasi-kinerja/kerangka/{kerangkaKinerjaId}', [RealisasiKinerjaController::class, 'getByKerangka']);
+    });
+
+    // ── Laporan Realisasi (view_laporan_realisasi permission) ────────────────────
+    Route::middleware('permission:view_laporan_realisasi')->group(function () {
         Route::get('/laporan-realisasi-tahunan', [LaporanRealisasiController::class, 'getLaporanTahunan']);
         Route::get('/laporan-realisasi-tahunan/export-excel', [LaporanRealisasiController::class, 'exportExcel']);
+    });
 
-        // Dashboard & Forecasting Analytics
+    // ── Dashboard & Analytics (view_dashboard_analytics permission) ────────────────────
+    Route::middleware('permission:view_dashboard_analytics')->group(function () {
         Route::get('/dashboard/ringkasan-kinerja', [DashboardController::class, 'ringkasanKinerja']);
         Route::get('/dashboard/forecast', [DashboardController::class, 'forecast']);
         Route::get('/dashboard/forecast/{kerangkaKinerjaId}', [DashboardController::class, 'forecastSingle']);
@@ -265,30 +317,67 @@ Route::middleware([\App\Http\Middleware\SetTokenFromCookie::class, 'auth:sanctum
     });
 
     // ── Master Data Target Kinerja ────────────────────────────────────────
-    // All CRUD operations for master data: admin, super_admin
-    Route::middleware('role:admin,super_admin')->group(function () {
-        // Bidang
-        Route::apiResource('bidang', BidangController::class);
-        
-        // Program
-        Route::apiResource('program', ProgramController::class);
+    // Bidang (manage_bidang permission)
+    Route::middleware('permission:manage_bidang')->group(function () {
+        Route::post('/bidang', [BidangController::class, 'store']);
+        Route::put('/bidang/{bidang}', [BidangController::class, 'update']);
+        Route::delete('/bidang/{bidang}', [BidangController::class, 'destroy']);
+    });
+    
+    // Program (manage_program permission)
+    Route::middleware('permission:manage_program')->group(function () {
+        Route::post('/program', [ProgramController::class, 'store']);
+        Route::put('/program/{program}', [ProgramController::class, 'update']);
+        Route::delete('/program/{program}', [ProgramController::class, 'destroy']);
+        Route::patch('/program/{program}', [ProgramController::class, 'update']);
         Route::post('/program/{program}/attach-bidang', [ProgramController::class, 'attachBidang']);
         Route::post('/program/{program}/detach-bidang', [ProgramController::class, 'detachBidang']);
-        
-        // Kegiatan
-        Route::apiResource('kegiatan', KegiatanController::class);
-        
-        // Subkegiatan
-        Route::apiResource('subkegiatan', SubkegiatanController::class);
-        
-        // Indikator
-        Route::apiResource('indikator', IndikatorController::class);
-        
-        // Satuan
-        Route::apiResource('satuan', SatuanController::class);
+    });
+    
+    // Kegiatan (manage_kegiatan permission)
+    Route::middleware('permission:manage_kegiatan')->group(function () {
+        Route::post('/kegiatan', [KegiatanController::class, 'store']);
+        Route::put('/kegiatan/{kegiatan}', [KegiatanController::class, 'update']);
+        Route::patch('/kegiatan/{kegiatan}', [KegiatanController::class, 'update']);
+        Route::delete('/kegiatan/{kegiatan}', [KegiatanController::class, 'destroy']);
+    });
+    
+    // Subkegiatan (manage_subkegiatan permission)
+    Route::middleware('permission:manage_subkegiatan')->group(function () {
+        Route::post('/subkegiatan', [SubkegiatanController::class, 'store']);
+        Route::put('/subkegiatan/{subkegiatan}', [SubkegiatanController::class, 'update']);
+        Route::patch('/subkegiatan/{subkegiatan}', [SubkegiatanController::class, 'update']);
+        Route::delete('/subkegiatan/{subkegiatan}', [SubkegiatanController::class, 'destroy']);
+    });
+    
+    // Indikator (manage_indikator permission)
+    Route::middleware('permission:manage_indikator')->group(function () {
+        Route::post('/indikator', [IndikatorController::class, 'store']);
+        Route::put('/indikator/{indikator}', [IndikatorController::class, 'update']);
+        Route::patch('/indikator/{indikator}', [IndikatorController::class, 'update']);
+        Route::delete('/indikator/{indikator}', [IndikatorController::class, 'destroy']);
+    });
+    
+    // Satuan (manage_satuan permission)
+    Route::middleware('permission:manage_satuan')->group(function () {
+        Route::post('/satuan', [SatuanController::class, 'store']);
+        Route::put('/satuan/{satuan}', [SatuanController::class, 'update']);
+        Route::patch('/satuan/{satuan}', [SatuanController::class, 'update']);
+        Route::delete('/satuan/{satuan}', [SatuanController::class, 'destroy']);
+    });
 
-        // Realisasi
-        Route::apiResource('realisasi', RealisasiController::class);
+    // Realisasi (master data - manage_realisasi - for master configuration)
+    Route::middleware('permission:manage_bidang')->group(function () { // Use bidang permission as proxy
+        Route::post('/realisasi', [RealisasiController::class, 'store']);
+        Route::put('/realisasi/{realisasi}', [RealisasiController::class, 'update']);
+        Route::patch('/realisasi/{realisasi}', [RealisasiController::class, 'update']);
+        Route::delete('/realisasi/{realisasi}', [RealisasiController::class, 'destroy']);
+    });
+
+    // GET Realisasi (read-only - available to all authenticated with view_master_data)
+    Route::middleware('permission:view_master_data')->group(function () {
+        Route::get('/realisasi', [RealisasiController::class, 'index']);
+        Route::get('/realisasi/{realisasi}', [RealisasiController::class, 'show']);
         Route::get('/realisasi/subkegiatan/{subkegiatanId}', [RealisasiController::class, 'getBySubkegiatan']);
         Route::get('/realisasi/hierarchy/{bidangId}', [RealisasiController::class, 'getHierarchy']);
     });

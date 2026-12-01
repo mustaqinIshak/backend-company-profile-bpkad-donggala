@@ -70,10 +70,31 @@ class LaporanRealisasiService
             ? ($totalAnggaran / $paguAkhirAmount) * 100
             : 0;
 
+        // Map kode & nama based on jenis_level
+        $kode = '';
+        $nama = '';
+        switch ($kerangka->jenis_level) {
+            case 'program':
+                $kode = $kerangka->program?->kode ?? '';
+                $nama = $kerangka->program?->nama ?? '';
+                break;
+            case 'kegiatan':
+                $kode = $kerangka->kegiatan?->kode ?? '';
+                $nama = $kerangka->kegiatan?->nama ?? '';
+                break;
+            case 'sub_kegiatan':
+                $kode = $kerangka->subKegiatan?->kode ?? '';
+                $nama = $kerangka->subKegiatan?->nama ?? '';
+                break;
+        }
+
         return [
             'id' => $kerangka->id,
             'tahun_anggaran' => $kerangka->tahun_anggaran,
             'jenis_level' => $kerangka->jenis_level,
+            'kode' => $kode,
+            'nama' => $nama,
+            'indikator' => $kerangka->indikator?->nama ?? '',
             'bidang_nama' => $kerangka->bidang?->nama,
             'program_kode' => $kerangka->program?->kode,
             'program_nama' => $kerangka->program?->nama,

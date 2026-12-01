@@ -20,8 +20,15 @@ class KerangkaKinerjaController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = auth()->user();
+        
+        // Ensure bidangs relationship is loaded for getBidangIds() calls
+        if (!$user->relationLoaded('bidangs')) {
+            $user->load('bidangs');
+        }
+        
         $tahun = $request->query('tahun', date('Y'));
         $bidangId = $request->query('bidang_id');
+        $page = (int)$request->query('page', 1);
 
         $query = KerangkaKinerja::where('tahun_anggaran', $tahun)
             ->with(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas', 'realisasiKinerjas']);
@@ -29,6 +36,15 @@ class KerangkaKinerjaController extends Controller
         // ✓ Authorization: Filter by user's bidangs if not super_admin
         if (!$user->hasRole('super_admin')) {
             $bidangIds = $user->getBidangIds();
+            
+            // If user has no bidang access, return empty result with clear message
+            if (empty($bidangIds)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda belum memiliki akses ke bidang manapun. Hubungi administrator untuk mendapat akses.'
+                ], 403);
+            }
+            
             $query->whereIn('bidang_id', $bidangIds);
         } elseif ($bidangId) {
             // Super admin can filter by specific bidang
@@ -43,16 +59,31 @@ class KerangkaKinerjaController extends Controller
             $query->where('bidang_id', $bidangId);
         }
 
-        $kerangkas = $query->orderBy('jenis_level')->paginate(50);
+        $perPage = 50;
+        $kerangkas = $query->orderBy('jenis_level')->paginate($perPage, ['*'], 'page', $page);
+
+        // Build query string for pagination URLs
+        $queryParams = array_filter([
+            'tahun' => $tahun,
+            'bidang_id' => $bidangId,
+        ]);
+        
+        $queryString = !empty($queryParams) ? '?' . http_build_query($queryParams) : '?';
+        $apiPath = '/api/kerangka-kinerja';
 
         return $this->success([
             'current_page' => $kerangkas->currentPage(),
             'last_page' => $kerangkas->lastPage(),
             'total' => $kerangkas->total(),
+            'total_pages' => $kerangkas->lastPage(),
             'per_page' => $kerangkas->perPage(),
             'data' => $kerangkas->items(),
-            'next_page_url' => $kerangkas->nextPageUrl(),
-            'prev_page_url' => $kerangkas->previousPageUrl(),
+            'next_page_url' => $kerangkas->currentPage() < $kerangkas->lastPage() 
+                ? $apiPath . $queryString . (strpos($queryString, '&') === false && strpos($queryString, 'page=') === false ? '&' : '') . 'page=' . ($kerangkas->currentPage() + 1)
+                : null,
+            'prev_page_url' => $kerangkas->currentPage() > 1 
+                ? $apiPath . $queryString . (strpos($queryString, '&') === false && strpos($queryString, 'page=') === false ? '&' : '') . 'page=' . ($kerangkas->currentPage() - 1)
+                : null,
         ], 'Kerangka kinerja retrieved successfully', 200);
     }
 

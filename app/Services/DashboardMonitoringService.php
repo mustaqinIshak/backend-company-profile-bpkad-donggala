@@ -71,38 +71,37 @@ class DashboardMonitoringService
         // Count realisasi menunggu verifikasi (Phase 2 placeholder)
         $realisasiMenunggu = 0; // Will be: count where status = 'submitted'
 
+        // Return as indexed array (not associative) to match frontend expectations
         return [
-            'total_pagu_murni' => [
+            [
                 'label' => 'Total Pagu Murni',
                 'value' => round($totalPaguMurni),
                 'formatted' => 'Rp ' . number_format($totalPaguMurni, 0, ',', '.'),
-                'color' => 'blue',
+                'color' => 'bg-blue-50',
             ],
-            'total_realisasi_anggaran' => [
+            [
                 'label' => 'Total Realisasi Anggaran',
                 'value' => round($totalRealisasiAnggaran),
                 'formatted' => 'Rp ' . number_format($totalRealisasiAnggaran, 0, ',', '.'),
-                'color' => 'green',
+                'color' => 'bg-green-50',
             ],
-            'persentase_serapan' => [
+            [
                 'label' => 'Persentase Serapan Anggaran',
                 'value' => $persentaseSerapan,
                 'formatted' => $persentaseSerapan . '%',
-                'color' => $persentaseSerapan >= 80 ? 'green' : ($persentaseSerapan >= 50 ? 'yellow' : 'red'),
-                'target' => 80,
+                'color' => $persentaseSerapan >= 80 ? 'bg-green-50' : ($persentaseSerapan >= 50 ? 'bg-yellow-50' : 'bg-red-50'),
             ],
-            'rata_rata_capaian_kinerja' => [
+            [
                 'label' => 'Rata-rata Capaian Kinerja',
                 'value' => $rataRataCapaian,
                 'formatted' => $rataRataCapaian . '%',
-                'color' => $rataRataCapaian >= 90 ? 'green' : ($rataRataCapaian >= 70 ? 'yellow' : 'red'),
-                'target' => 90,
+                'color' => $rataRataCapaian >= 90 ? 'bg-green-50' : ($rataRataCapaian >= 70 ? 'bg-yellow-50' : 'bg-red-50'),
             ],
-            'realisasi_menunggu_verifikasi' => [
+            [
                 'label' => 'Realisasi Menunggu Verifikasi',
                 'value' => $realisasiMenunggu,
                 'formatted' => (string)$realisasiMenunggu,
-                'color' => $realisasiMenunggu > 0 ? 'orange' : 'gray',
+                'color' => $realisasiMenunggu > 0 ? 'bg-orange-50' : 'bg-gray-50',
             ],
         ];
     }
@@ -216,14 +215,126 @@ class DashboardMonitoringService
      */
     public function getDashboardWithForecast(int $tahun, ?int $bidangId = null): array
     {
-        $monitoring = $this->getRingkasanKinerja($tahun, $bidangId);
+        $ringkasan = $this->getRingkasanKinerja($tahun, $bidangId);
         
         // Add forecast service
         $forecastingService = new ForecastingService();
-        $forecast = $forecastingService->generateForecastReport($tahun, $bidangId);
+        $forecastReport = $forecastingService->generateForecastReport($tahun, $bidangId);
 
-        return array_merge($monitoring, [
+        // Transform forecast items to match frontend ForecastData interface
+        $transformedForecasts = collect($forecastReport['forecasts'])
+            ->map(function ($forecast) {
+                return $this->transformForecastData($forecast);
+            })
+            ->values()
+            ->all();
+
+        // Transform forecast report to match frontend expectations
+        $forecast = [
+            'tahun_anggaran' => $forecastReport['tahun_anggaran'],
+            'bidang_id' => $forecastReport['bidang_id'],
+            'data' => $transformedForecasts,
+            'summary' => $forecastReport['summary_statistics'],
+        ];
+
+        return [
+            'ringkasan' => $ringkasan,
             'forecast' => $forecast,
-        ]);
+        ];
+    }
+
+    /**
+     * Transform backend forecast structure to frontend ForecastData format
+     */
+    private function transformForecastData(array $backendForecast): array
+    {
+        $kerangka = KerangkaKinerja::with(['indikator', 'program', 'kegiatan', 'subKegiatan', 'bidang'])
+            ->find($backendForecast['kerangka_kinerja_id']);
+        
+        // Build kerangka_nama from hierarchy
+        $kerangka_nama = 'Kerangka ' . $backendForecast['kerangka_kinerja_id'];
+        if ($kerangka) {
+            if ($kerangka->indikator) {
+                $kerangka_nama = $kerangka->indikator->nama;
+            } elseif ($kerangka->jenis_level === 'sub_kegiatan' && $kerangka->subKegiatan) {
+                $kerangka_nama = $kerangka->subKegiatan->nama;
+            } elseif ($kerangka->jenis_level === 'kegiatan' && $kerangka->kegiatan) {
+                $kerangka_nama = $kerangka->kegiatan->nama;
+            } elseif ($kerangka->jenis_level === 'program' && $kerangka->program) {
+                $kerangka_nama = $kerangka->program->nama;
+            }
+        }
+        
+        // Calculate percentages for display
+        $kinerjaPercentage = 0;
+        if (isset($backendForecast['kinerja']['tw4_projection']) && isset($backendForecast['kinerja']['target_tahunan'])) {
+            $target = (float)$backendForecast['kinerja']['target_tahunan'];
+            $projection = (float)$backendForecast['kinerja']['tw4_projection'];
+            $kinerjaPercentage = $target > 0 ? round(($projection / $target) * 100, 2) : 0;
+        }
+
+        $anggaranPercentage = 0;
+        if (isset($backendForecast['anggaran']['tw4_projection']) && isset($backendForecast['anggaran']['pagu_akhir'])) {
+            $pagu = (float)$backendForecast['anggaran']['pagu_akhir'];
+            $projection = (float)$backendForecast['anggaran']['tw4_projection'];
+            $anggaranPercentage = $pagu > 0 ? round(($projection / $pagu) * 100, 2) : 0;
+        }
+
+        // Get realisasi hingga TW2
+        $realisasiKinerjaHinggaTw2 = 0;
+        $realisasiAnggaranHinggaTw2 = 0;
+        
+        if ($kerangka) {
+            $realisasiTw1 = $kerangka->realisasiKinerjas->where('triwulan', 1)->first();
+            $realisasiTw2 = $kerangka->realisasiKinerjas->where('triwulan', 2)->first();
+            
+            if ($realisasiTw1) $realisasiKinerjaHinggaTw2 += (float)$realisasiTw1->realisasi_capaian;
+            if ($realisasiTw2) $realisasiKinerjaHinggaTw2 += (float)$realisasiTw2->realisasi_capaian;
+            
+            if ($realisasiTw1) $realisasiAnggaranHinggaTw2 += (float)$realisasiTw1->realisasi_anggaran;
+            if ($realisasiTw2) $realisasiAnggaranHinggaTw2 += (float)$realisasiTw2->realisasi_anggaran;
+        }
+
+        return [
+            'kerangka_id' => $backendForecast['kerangka_kinerja_id'],
+            'kerangka_nama' => $kerangka_nama,
+            'sifat_indikator' => $backendForecast['kinerja']['sifat'] === 'kumulatif' ? 'kumulatif' : 'non_kumulatif',
+            'target_capaian' => (string)($backendForecast['kinerja']['target_tahunan'] ?? 0),
+            'pagu_akhir' => (string)($backendForecast['anggaran']['pagu_akhir'] ?? 0),
+            
+            // Kinerja Forecast
+            'realisasi_kinerja_hingga_tw2' => (string)$realisasiKinerjaHinggaTw2,
+            'avg_capaian_per_tw' => (string)(($backendForecast['kinerja']['tw4_projection'] ?? 0) / 4),
+            'proyeksi_capaian_tw3' => (string)($backendForecast['kinerja']['tw3_projection'] ?? 0),
+            'proyeksi_capaian_tw4' => (string)($backendForecast['kinerja']['tw4_projection'] ?? 0),
+            'capaian_projected_pct' => $kinerjaPercentage . '%',
+            
+            // Anggaran Forecast
+            'realisasi_anggaran_hingga_tw2' => (string)$realisasiAnggaranHinggaTw2,
+            'burn_rate' => (string)($anggaranPercentage ?? 0),
+            'proyeksi_anggaran_tw3' => (string)($backendForecast['anggaran']['tw3_projection'] ?? 0),
+            'proyeksi_anggaran_tw4' => (string)($backendForecast['anggaran']['tw4_projection'] ?? 0),
+            'serapan_projected_pct' => $anggaranPercentage . '%',
+            
+            // Risk Status
+            'risk_status' => $backendForecast['risk_status']['overall_status'] ?? 'On Track',
+            'risk_color' => $this->getRiskColor($backendForecast['risk_status']['overall_status'] ?? 'On Track'),
+            
+            // Metadata
+            'tahun_anggaran' => $backendForecast['tahun_anggaran'],
+        ];
+    }
+
+    /**
+     * Get risk color based on status
+     */
+    private function getRiskColor(string $status): string
+    {
+        return match ($status) {
+            'On Track' => 'green',
+            'Perlu Perhatian' => 'yellow',
+            'Berisiko Tidak Tercapai' => 'red',
+            default => 'gray',
+        };
     }
 }

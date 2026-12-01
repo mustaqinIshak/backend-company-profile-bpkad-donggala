@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\KerangkaKinerja;
 use App\Models\RealisasiKinerja;
 use App\Services\RealisasiKinerjaService;
 use Illuminate\Http\Request;
@@ -19,6 +20,7 @@ class RealisasiKinerjaController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        $user = auth()->user();
         $kerangkaKinerjaId = $request->query('kerangka_kinerja_id');
         $page = $request->query('page', 1);
         $perPage = $request->query('per_page', 50);
@@ -28,6 +30,28 @@ class RealisasiKinerjaController extends Controller
                 'success' => false,
                 'message' => 'Parameter kerangka_kinerja_id is required'
             ], 400);
+        }
+
+        // Authorization check for staff: validate bidang
+        if ($user->hasRole('staff')) {
+            $kerangka = KerangkaKinerja::find($kerangkaKinerjaId);
+            
+            if (!$kerangka) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Kerangka kinerja tidak ditemukan'
+                ], 404);
+            }
+
+            // Check if user's primary bidang matches kerangka's bidang
+            $userPrimaryBidang = $user->userBidangs()->where('is_primary', true)->first();
+            
+            if (!$userPrimaryBidang || $userPrimaryBidang->bidang_id !== $kerangka->bidang_id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda hanya dapat melihat realisasi kinerja untuk bidang Anda sendiri'
+                ], 403);
+            }
         }
 
         $realisasis = RealisasiKinerja::where('kerangka_kinerja_id', $kerangkaKinerjaId)
@@ -52,6 +76,13 @@ class RealisasiKinerjaController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $user = auth()->user();
+        
+        // Ensure bidangs relationship is loaded for authorization checks
+        if (!$user->relationLoaded('bidangs')) {
+            $user->load('bidangs');
+        }
+        
         $validated = $request->validate([
             'kerangka_kinerja_id' => 'required|exists:kerangka_kinerjas,id',
             'triwulan' => 'required|integer|min:1|max:4',
@@ -59,6 +90,22 @@ class RealisasiKinerjaController extends Controller
             'realisasi_anggaran' => 'required|numeric|min:0',
             'keterangan' => 'nullable|string|max:1000',
         ]);
+
+        // Authorization check for staff: validate bidang
+        if ($user->hasRole('staff')) {
+            $kerangka = KerangkaKinerja::find($validated['kerangka_kinerja_id']);
+            
+            if (!$kerangka) {
+                return $this->error('Kerangka kinerja tidak ditemukan', 404);
+            }
+
+            // Check if user's primary bidang matches kerangka's bidang
+            $userPrimaryBidang = $user->userBidangs()->where('is_primary', true)->first();
+            
+            if (!$userPrimaryBidang || $userPrimaryBidang->bidang_id !== $kerangka->bidang_id) {
+                return $this->error('Anda hanya dapat menginput realisasi kinerja untuk bidang Anda sendiri', 403);
+            }
+        }
 
         $realisasi = $this->realisasiService->saveRealisasi($validated);
 
@@ -80,6 +127,21 @@ class RealisasiKinerjaController extends Controller
             ], 404);
         }
 
+        $user = auth()->user();
+        
+        // Authorization check for staff: validate bidang
+        if ($user->hasRole('staff')) {
+            $kerangka = $realisasi->kerangkaKinerja;
+            $userPrimaryBidang = $user->userBidangs()->where('is_primary', true)->first();
+            
+            if (!$userPrimaryBidang || $userPrimaryBidang->bidang_id !== $kerangka->bidang_id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda hanya dapat melihat realisasi kinerja untuk bidang Anda sendiri'
+                ], 403);
+            }
+        }
+
         return response()->json([
             'success' => true,
             'data' => $this->realisasiService->formatDetailResponse($realisasi)
@@ -95,6 +157,18 @@ class RealisasiKinerjaController extends Controller
                 'success' => false,
                 'message' => 'Realisasi Kinerja tidak ditemukan'
             ], 404);
+        }
+
+        $user = auth()->user();
+        
+        // Authorization check for staff: validate bidang
+        if ($user->hasRole('staff')) {
+            $kerangka = $realisasi->kerangkaKinerja;
+            $userPrimaryBidang = $user->userBidangs()->where('is_primary', true)->first();
+            
+            if (!$userPrimaryBidang || $userPrimaryBidang->bidang_id !== $kerangka->bidang_id) {
+                return $this->error('Anda hanya dapat mengubah realisasi kinerja untuk bidang Anda sendiri', 403);
+            }
         }
 
         // Blok update jika status = approved (akan ditambah di PHASE 2)
@@ -131,6 +205,18 @@ class RealisasiKinerjaController extends Controller
             ], 404);
         }
 
+        $user = auth()->user();
+        
+        // Authorization check for staff: validate bidang
+        if ($user->hasRole('staff')) {
+            $kerangka = $realisasi->kerangkaKinerja;
+            $userPrimaryBidang = $user->userBidangs()->where('is_primary', true)->first();
+            
+            if (!$userPrimaryBidang || $userPrimaryBidang->bidang_id !== $kerangka->bidang_id) {
+                return $this->error('Anda hanya dapat menghapus realisasi kinerja untuk bidang Anda sendiri', 403);
+            }
+        }
+
         // Block delete jika status = approved atau submitted (akan ditambah di PHASE 2)
         // if (in_array($realisasi->status, ['approved', 'submitted'])) {
         //     return response()->json([
@@ -149,6 +235,30 @@ class RealisasiKinerjaController extends Controller
 
     public function getByKerangka($kerangkaKinerjaId): JsonResponse
     {
+        $user = auth()->user();
+        
+        // Authorization check for staff: validate bidang
+        if ($user->hasRole('staff')) {
+            $kerangka = KerangkaKinerja::find($kerangkaKinerjaId);
+            
+            if (!$kerangka) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Kerangka kinerja tidak ditemukan'
+                ], 404);
+            }
+
+            // Check if user's primary bidang matches kerangka's bidang
+            $userPrimaryBidang = $user->userBidangs()->where('is_primary', true)->first();
+            
+            if (!$userPrimaryBidang || $userPrimaryBidang->bidang_id !== $kerangka->bidang_id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda hanya dapat melihat realisasi kinerja untuk bidang Anda sendiri'
+                ], 403);
+            }
+        }
+
         $realisasis = RealisasiKinerja::where('kerangka_kinerja_id', $kerangkaKinerjaId)
             ->orderBy('triwulan')
             ->get();
@@ -158,6 +268,55 @@ class RealisasiKinerjaController extends Controller
         return response()->json([
             'success' => true,
             'data' => $realisasis
+        ]);
+    }
+
+    /**
+     * Get realisasi kinerja untuk user yang di-filter berdasarkan bidang user
+     * Digunakan untuk staff yang hanya bisa melihat realisasi kinerja bidang mereka
+     */
+    public function getByMyBidang(Request $request): JsonResponse
+    {
+        $user = auth()->user();
+        $page = $request->query('page', 1);
+        $perPage = $request->query('per_page', 50);
+        $tahun = $request->query('tahun_anggaran');
+
+        // Get user's primary bidang
+        $userPrimaryBidang = $user->userBidangs()->where('is_primary', true)->first();
+        
+        if (!$userPrimaryBidang) {
+            return response()->json([
+                'success' => false,
+                'message' => 'User tidak memiliki bidang yang terikat'
+            ], 403);
+        }
+
+        // Build query: get realisasi kinerja through kerangka kinerja that belongs to user's bidang
+        $query = RealisasiKinerja::whereHas('kerangkaKinerja', function ($q) use ($userPrimaryBidang, $tahun) {
+            $q->where('bidang_id', $userPrimaryBidang->bidang_id);
+            
+            if ($tahun) {
+                $q->where('tahun_anggaran', $tahun);
+            }
+        })->with(['kerangkaKinerja']);
+
+        $realisasis = $query->orderBy('created_at', 'desc')
+            ->paginate($perPage, ['*'], 'page', $page);
+
+        $realisasis->getCollection()->transform(function ($realisasi) {
+            return $this->realisasiService->formatRealisasiResponse($realisasi);
+        });
+
+        return response()->json([
+            'success' => true,
+            'data' => $realisasis->items(),
+            'pagination' => [
+                'current_page' => $realisasis->currentPage(),
+                'per_page' => $realisasis->perPage(),
+                'total' => $realisasis->total(),
+                'last_page' => $realisasis->lastPage()
+            ]
         ]);
     }
 }

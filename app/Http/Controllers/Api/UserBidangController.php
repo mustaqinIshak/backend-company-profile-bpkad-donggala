@@ -16,19 +16,32 @@ class UserBidangController extends Controller
      */
     public function index(Admin $user, Request $request): JsonResponse
     {
+        $authUser = auth()->user();
+        
+        // Authorization: Only super_admin can view other users' bidangs
+        if (!$authUser->hasRole('super_admin') && $authUser->id !== $user->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak memiliki akses untuk melihat bidang user lain'
+            ], 403);
+        }
+
         $perPage = $request->get('per_page', 10);
 
-        $bidangs = $user->bidangs()
+        // Load UserBidang with bidang relationship (not just bidangs)
+        $userBidangs = UserBidang::where('user_id', $user->id)
+            ->with('bidang')
+            ->whereNull('deleted_at')
             ->paginate($perPage);
 
         return response()->json([
             'success' => true,
-            'data' => $bidangs->items(),
+            'data' => $userBidangs->items(),
             'pagination' => [
-                'current_page' => $bidangs->currentPage(),
-                'per_page' => $bidangs->perPage(),
-                'total' => $bidangs->total(),
-                'last_page' => $bidangs->lastPage(),
+                'current_page' => $userBidangs->currentPage(),
+                'per_page' => $userBidangs->perPage(),
+                'total' => $userBidangs->total(),
+                'last_page' => $userBidangs->lastPage(),
             ],
         ]);
     }

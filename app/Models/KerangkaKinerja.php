@@ -29,6 +29,15 @@ class KerangkaKinerja extends Model
         'pagu_indikatif' => 'decimal:2',
     ];
 
+    protected $appends = [
+        'program_nama',
+        'kegiatan_nama',
+        'sub_kegiatan_nama',
+        'indikator_nama',
+        'bidang_nama',
+        'pagu_akhir',
+    ];
+
     protected $dates = [
         'deleted_at',
     ];
@@ -67,4 +76,42 @@ class KerangkaKinerja extends Model
     {
         return $this->hasMany(RealisasiKinerja::class);
     }
+
+    // Accessors for relation names
+    public function getProgramNamaAttribute()
+    {
+        return $this->program?->nama;
+    }
+
+    public function getKegiatanNamaAttribute()
+    {
+        return $this->kegiatan?->nama;
+    }
+
+    public function getSubKegiatanNamaAttribute()
+    {
+        return $this->subKegiatan?->nama;
+    }
+
+    public function getIndikatorNamaAttribute()
+    {
+        return $this->indikator?->nama;
+    }
+
+    public function getBidangNamaAttribute()
+    {
+        return $this->bidang?->nama;
+    }
+
+    // Get pagu_akhir from riwayatPaguKinerjas
+    public function getPaguAkhirAttribute()
+    {
+        $paguAkhir = $this->riwayatPaguKinerjas
+            ->sortBy(fn($r) => $r->tahapanAnggaran?->urutan ?? 0)
+            ->last()
+            ?->pagu_anggaran;
+        
+        return $paguAkhir ?? $this->pagu_indikatif;
+    }
 }
+

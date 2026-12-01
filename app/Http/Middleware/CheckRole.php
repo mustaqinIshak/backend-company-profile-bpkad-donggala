@@ -29,10 +29,29 @@ class CheckRole
             $user->load('roles');
         }
 
+        // Eager-load bidangs if not already loaded (for getBidangIds() calls)
+        if (!$user->relationLoaded('bidangs')) {
+            $user->load('bidangs');
+        }
+
+        // Check if user has any of the required roles
         if (!$user->hasAnyRole($roles)) {
+            $userRoles = $user->roles->pluck('name')->toArray();
+            
+            // Log for debugging
+            \Log::error('Role check failed', [
+                'user_id' => $user->id,
+                'user_roles' => $userRoles,
+                'required_roles' => $roles,
+                'path' => $request->path(),
+                'method' => $request->method(),
+            ]);
+            
             return response()->json([
                 'success' => false,
-                'message' => 'Forbidden. You do not have permission to access this resource.',
+                'message' => 'Forbidden. You do not have required role(s): ' . implode(', ', $roles),
+                'your_roles' => $userRoles,
+                'required_roles' => $roles,
             ], 403);
         }
 
