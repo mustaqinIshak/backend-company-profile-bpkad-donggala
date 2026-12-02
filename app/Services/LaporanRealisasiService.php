@@ -258,21 +258,21 @@ class LaporanRealisasiService
             'B' => 'Nama',
             'C' => 'Indikator',
             'D' => 'Target',
-            'E' => 'Pagu Murni',
-            'F' => 'Pagu Akhir',
-            'G' => 'TW1 Kinerja',
-            'H' => 'TW1 Anggaran',
-            'I' => 'TW2 Kinerja',
-            'J' => 'TW2 Anggaran',
-            'K' => 'TW3 Kinerja',
-            'L' => 'TW3 Anggaran',
-            'M' => 'TW4 Kinerja',
-            'N' => 'TW4 Anggaran',
-            'O' => 'Total Kinerja',
-            'P' => 'Total Anggaran',
-            'Q' => '% Capaian',
-            'R' => '% Serapan',
-            'S' => 'Satuan'
+            'E' => 'Satuan',
+            'F' => 'Pagu Murni',
+            'G' => 'Pagu Akhir',
+            'H' => 'TW1 Kinerja',
+            'I' => 'TW1 Anggaran',
+            'J' => 'TW2 Kinerja',
+            'K' => 'TW2 Anggaran',
+            'L' => 'TW3 Kinerja',
+            'M' => 'TW3 Anggaran',
+            'N' => 'TW4 Kinerja',
+            'O' => 'TW4 Anggaran',
+            'P' => 'Total Kinerja',
+            'Q' => 'Total Anggaran',
+            'R' => '% Capaian',
+            'S' => '% Serapan'
         ];
 
         $col = 1;
@@ -305,6 +305,7 @@ class LaporanRealisasiService
                 $nama,
                 $item['indikator_nama'],
                 $item['target_capaian'],
+                $item['satuan'],
                 $item['pagu_murni'],
                 $item['pagu_akhir'],
                 $item['realisasi_tw1_kinerja'],
@@ -318,8 +319,7 @@ class LaporanRealisasiService
                 $item['total_realisasi_kinerja'],
                 $item['total_realisasi_anggaran'],
                 $item['persentase_capaian_kinerja'],
-                $item['persentase_serapan_anggaran'],
-                $item['satuan']
+                $item['persentase_serapan_anggaran']
             ];
 
             foreach ($data as $colIdx => $value) {
@@ -342,8 +342,8 @@ class LaporanRealisasiService
                     $sheet->getStyle($colLetter . $row)->getFont()->setBold(true);
                 }
 
-                // Format number columns
-                if (in_array($colIdx, [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17])) {
+                // Format number columns (Pagu Murni to % Serapan)
+                if (in_array($colIdx, [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18])) {
                     $sheet->getStyle($colLetter . $row)->getNumberFormat()->setFormatCode('#,##0');
                 }
             }
