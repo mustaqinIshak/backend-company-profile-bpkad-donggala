@@ -54,7 +54,7 @@ class LaporanRealisasiController extends Controller
         }
     }
 
-    public function exportExcel(Request $request): StreamedResponse
+    public function exportExcel(Request $request)
     {
         $tahun = $request->query('tahun', date('Y'));
         $bidangId = $request->query('bidang_id');
@@ -64,9 +64,16 @@ class LaporanRealisasiController extends Controller
 
             return $this->laporanService->exportToExcel($laporanData, (int) $tahun, $bidangId);
         } catch (\Exception $e) {
-            return response()->stream(function () use ($e) {
-                echo "Error: " . $e->getMessage();
-            }, 500);
+            \Log::error('Export Excel Error: ' . $e->getMessage(), [
+                'exception' => $e,
+                'tahun' => $tahun,
+                'bidang_id' => $bidangId
+            ]);
+            
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to export report: ' . $e->getMessage()
+            ], 500);
         }
     }
 }

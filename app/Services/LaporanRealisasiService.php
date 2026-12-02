@@ -8,8 +8,9 @@ use Illuminate\Support\Collection;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Color;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Style\Font;
-use PhpOffice\PhpSpreadsheet\Style\PatternFill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -27,21 +28,30 @@ class LaporanRealisasiService
      */
     public function generateLaporanTahunan(int $tahun, ?int $bidangId = null): array
     {
-        $kerangkas = KerangkaKinerja::where('tahun_anggaran', $tahun)
-            ->with(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas', 'realisasiKinerjas'])
-            ->when($bidangId, fn($q) => $q->where('bidang_id', $bidangId))
-            ->orderBy('jenis_level')
-            ->orderBy('id')
-            ->get();
+        try {
+            $kerangkas = KerangkaKinerja::where('tahun_anggaran', $tahun)
+                ->with(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas', 'realisasiKinerjas'])
+                ->when($bidangId, fn($q) => $q->where('bidang_id', $bidangId))
+                ->orderBy('jenis_level')
+                ->orderBy('id')
+                ->get();
 
-        $items = $kerangkas->map(fn($k) => $this->formatLaporanItem($k))->toArray();
+            $items = $kerangkas->map(fn($k) => $this->formatLaporanItem($k))->toArray();
 
-        $summary = $this->generateSummary($kerangkas, $tahun, $bidangId);
+            $summary = $this->generateSummary($kerangkas, $tahun, $bidangId);
 
-        return [
-            'items' => $items,
-            'summary' => $summary
-        ];
+            return [
+                'items' => $items,
+                'summary' => $summary
+            ];
+        } catch (\Exception $e) {
+            \Log::error('Generate Laporan Tahunan Error: ' . $e->getMessage(), [
+                'exception' => $e,
+                'tahun' => $tahun,
+                'bidang_id' => $bidangId
+            ]);
+            throw $e;
+        }
     }
 
     /**
@@ -95,17 +105,17 @@ class LaporanRealisasiService
             'kode' => $kode,
             'nama' => $nama,
             'indikator' => $kerangka->indikator?->nama ?? '',
-            'bidang_nama' => $kerangka->bidang?->nama,
-            'program_kode' => $kerangka->program?->kode,
-            'program_nama' => $kerangka->program?->nama,
-            'kegiatan_kode' => $kerangka->kegiatan?->kode,
-            'kegiatan_nama' => $kerangka->kegiatan?->nama,
-            'sub_kegiatan_kode' => $kerangka->subKegiatan?->kode,
-            'sub_kegiatan_nama' => $kerangka->subKegiatan?->nama,
-            'indikator_nama' => $kerangka->indikator?->nama,
-            'satuan' => $kerangka->satuan,
-            'sifat_indikator' => $kerangka->sifat_indikator,
-            'target_capaian' => (string) $kerangka->target_capaian,
+            'bidang_nama' => $kerangka->bidang?->nama ?? '',
+            'program_kode' => $kerangka->program?->kode ?? '',
+            'program_nama' => $kerangka->program?->nama ?? '',
+            'kegiatan_kode' => $kerangka->kegiatan?->kode ?? '',
+            'kegiatan_nama' => $kerangka->kegiatan?->nama ?? '',
+            'sub_kegiatan_kode' => $kerangka->subKegiatan?->kode ?? '',
+            'sub_kegiatan_nama' => $kerangka->subKegiatan?->nama ?? '',
+            'indikator_nama' => $kerangka->indikator?->nama ?? '',
+            'satuan' => $kerangka->satuan ?? '',
+            'sifat_indikator' => $kerangka->sifat_indikator ?? 'reguler',
+            'target_capaian' => (string) ($kerangka->target_capaian ?? 0),
             'pagu_murni' => (string) ($paguMurni?->pagu_anggaran ?? 0),
             'pagu_akhir' => (string) $paguAkhirAmount,
             'realisasi_tw1_kinerja' => (string) ($realisasi->where('triwulan', 1)->first()?->realisasi_capaian ?? 0),
@@ -185,27 +195,42 @@ class LaporanRealisasiService
      */
     public function exportToExcel(array $laporanData, int $tahun, ?int $bidangId): StreamedResponse
     {
-        $spreadsheet = new Spreadsheet();
-        $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('Laporan Realisasi');
+        try {
+            $spreadsheet = new Spreadsheet();
+            $sheet = $spreadsheet->getActiveSheet();
+            $sheet->setTitle('Laporan Realisasi');
 
-        $this->setupSheet($sheet, $laporanData, $tahun, $bidangId);
+            $this->setupSheet($sheet, $laporanData, $tahun, $bidangId);
 
-        $response = new StreamedResponse(function () use ($spreadsheet) {
-            $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
-            $writer->save('php://output');
-        });
+            $response = new StreamedResponse(function () use ($spreadsheet) {
+                try {
+                    $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+                    $writer->save('php://output');
+                } catch (\Exception $e) {
+                    \Log::error('Excel Writer Error: ' . $e->getMessage(), ['exception' => $e]);
+                    throw $e;
+                }
+            });
 
-        $filename = sprintf(
-            'Laporan_Realisasi_Kinerja_%s_%d.xlsx',
-            $laporanData['summary']['bidang_nama'],
-            $tahun
-        );
+            $bidangNama = $this->sanitizeFilename($laporanData['summary']['bidang_nama'] ?? 'All');
+            $filename = sprintf(
+                'Laporan_Realisasi_Kinerja_%s_%d.xlsx',
+                $bidangNama,
+                $tahun
+            );
 
-        $response->headers->set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        $response->headers->set('Content-Disposition', 'attachment; filename="' . $filename . '"');
+            $response->headers->set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            $response->headers->set('Content-Disposition', 'attachment; filename="' . $filename . '"');
 
-        return $response;
+            return $response;
+        } catch (\Exception $e) {
+            \Log::error('Export to Excel Failed: ' . $e->getMessage(), [
+                'exception' => $e,
+                'tahun' => $tahun,
+                'bidang_id' => $bidangId
+            ]);
+            throw $e;
+        }
     }
 
     /**
@@ -253,7 +278,9 @@ class LaporanRealisasiService
         $col = 1;
         foreach ($headers as $cell => $header) {
             $sheet->setCellValue($cell . '5', $header);
-            $sheet->getStyle($cell . '5')->getFont()->setBold(true)->setFill(new PatternFill(PatternFill::FILL_SOLID, 'D9E1F2'));
+            $style = $sheet->getStyle($cell . '5');
+            $style->getFont()->setBold(true);
+            $style->getFill()->setFillType(Fill::FILL_SOLID)->setStartColor(new Color('D9E1F2'));
         }
 
         // Data Rows
@@ -300,13 +327,16 @@ class LaporanRealisasiService
                 $sheet->setCellValue($colLetter . $row, $value);
 
                 // Apply style berdasarkan jenis_level
-                $fill = match ($item['jenis_level']) {
-                    'program' => new PatternFill(PatternFill::FILL_SOLID, 'D9E1F2'),
-                    'kegiatan' => new PatternFill(PatternFill::FILL_SOLID, 'F2F2F2'),
-                    default => new PatternFill(PatternFill::FILL_SOLID, 'FFFFFF')
+                $fillColor = match ($item['jenis_level']) {
+                    'program' => 'D9E1F2',
+                    'kegiatan' => 'F2F2F2',
+                    default => 'FFFFFF'
                 };
 
-                $sheet->getStyle($colLetter . $row)->setFill($fill);
+                $sheet->getStyle($colLetter . $row)
+                    ->getFill()
+                    ->setFillType(Fill::FILL_SOLID)
+                    ->setStartColor(new Color($fillColor));
 
                 if (in_array($item['jenis_level'], ['program', 'kegiatan'])) {
                     $sheet->getStyle($colLetter . $row)->getFont()->setBold(true);
@@ -333,4 +363,25 @@ class LaporanRealisasiService
             $sheet->getColumnDimension(chr(64 + $i))->setWidth(12);
         }
     }
+
+    /**
+     * Sanitize filename untuk mencegah karakter ilegal
+     */
+    private function sanitizeFilename(string $filename): string
+    {
+        // Replace spaces with underscore
+        $filename = str_replace(' ', '_', $filename);
+        
+        // Remove special characters except underscore and hyphen
+        $filename = preg_replace('/[^a-zA-Z0-9_\-]/', '', $filename);
+        
+        // Remove multiple underscores
+        $filename = preg_replace('/_+/', '_', $filename);
+        
+        // Trim underscores from start/end
+        $filename = trim($filename, '_-');
+        
+        return empty($filename) ? 'Laporan' : $filename;
+    }
 }
+
