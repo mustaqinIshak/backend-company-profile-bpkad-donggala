@@ -49,11 +49,40 @@ class TahapanAnggaranController extends Controller
             'tahun_anggaran' => 'required|integer|min:2020|max:2099',
             'nama_tahapan' => 'required|string|max:255',
             'urutan' => 'required|integer|min:1|max:5',
-            'berlaku_mulai_triwulan' => 'required|integer|min:1|max:4|unique:tahapan_anggarans,berlaku_mulai_triwulan,NULL,id,tahun_anggaran,' . $request->input('tahun_anggaran'),
+            'berlaku_mulai_triwulan' => [
+            'required',
+            'integer',
+            'min:1',
+            'max:4',
+                Rule::unique('tahapan_anggarans', 'berlaku_mulai_triwulan')
+                ->where('tahun_anggaran', $request->input('tahun_anggaran'))
+                ->whereNull('deleted_at'),
+            ],
             'is_active' => 'required|boolean'
         ]);
 
-        $tahapan = TahapanAnggaran::create($validated);
+        $tahapan = DB::transaction(function () use ($validated) {
+            $trashed = TahapanAnggaran::onlyTrashed()
+                ->where('tahun_anggaran', $validated['tahun_anggaran'])
+                ->where('berlaku_mulai_triwulan', $validated['berlaku_mulai_triwulan'])
+                ->first();
+
+            if ($trashed) {
+                $trashed->restore();
+                $trashed->update($validated);
+                $record = $trashed->fresh();
+            } else {
+                $record = TahapanAnggaran::create($validated);
+            }
+
+            if ($validated['is_active']) {
+                TahapanAnggaran::where('tahun_anggaran', $record->tahun_anggaran)
+                    ->where('id', '!=', $record->id)
+                    ->update(['is_active' => false]);
+            }
+
+            return $record;
+        });
 
         return $this->success($tahapan, 'Tahapan anggaran created successfully', 201);
     }
@@ -85,16 +114,41 @@ class TahapanAnggaranController extends Controller
         $validated = $request->validate([
             'nama_tahapan' => 'sometimes|string|max:255',
             'urutan' => 'sometimes|integer|min:1|max:5',
-            'berlaku_mulai_triwulan' => 'sometimes|integer|min:1|max:4|unique:tahapan_anggarans,berlaku_mulai_triwulan,' . $id . ',id,tahun_anggaran,' . $tahapan->tahun_anggaran,
+            'berlaku_mulai_triwulan' => [
+                'sometimes',
+                'integer',
+                'min:1',
+                'max:4',
+                Rule::unique('tahapan_anggarans', 'berlaku_mulai_triwulan')
+                    ->where('tahun_anggaran', $tahapan->tahun_anggaran)
+                    ->whereNull('deleted_at')
+                    ->ignore($tahapan->id, 'id'),
+            ],
             'is_active' => 'sometimes|boolean',
         ]);
 
         // Jika mengaktifkan tahapan ini, nonaktifkan tahapan lain di tahun yang sama
-        if ($validated['is_active'] ?? false) {
-            TahapanAnggaran::where('tahun_anggaran', $tahapan->tahun_anggaran)
-                ->where('id', '!=', $tahapan->id)
-                ->update(['is_active' => false]);
-        }
+        DB::transaction(function () use ($tahapan, $validated, $tahunAnggaran) {
+        // 1. Hapus permanen arsip soft delete yang bentrok jika database memakai strict UNIQUE index
+            if (isset($validated['berlaku_mulai_triwulan']) || isset($validated['tahun_anggaran'])) {
+                $triwulan = $validated['berlaku_mulai_triwulan'] ?? $tahapan->berlaku_mulai_triwulan;
+
+                TahapanAnggaran::onlyTrashed()
+                    ->where('tahun_anggaran', $tahunAnggaran)
+                    ->where('berlaku_mulai_triwulan', $triwulan)
+                    ->forceDelete();
+            }
+
+            // 2. Jika mengaktifkan tahapan ini, nonaktifkan tahapan lain di tahun target ($tahunAnggaran)
+            if ($validated['is_active'] ?? false) {
+                TahapanAnggaran::where('tahun_anggaran', $tahunAnggaran)
+                    ->where('id', '!=', $tahapan->id)
+                    ->update(['is_active' => false]);
+            }
+
+            // 3. Simpan perubahan tahapan saat ini
+            $tahapan->update($validated);
+        });
 
         $tahapan->update($validated);
 
