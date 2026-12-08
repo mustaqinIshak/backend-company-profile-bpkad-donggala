@@ -4,6 +4,77 @@ Dokumen ini menjelaskan prosedur lengkap untuk mengupdate backend aplikasi BPKAD
 
 ---
 
+untuk update backend code saja:
+docker compose -f docker-compose.prod.yml stop app
+docker rm bpkad_app
+docker compose -f docker-compose.prod.yml up -d --build app
+sleep 15
+# 1. Clear semua cache
+docker exec -it bpkad_app php artisan cache:clear
+docker exec -it bpkad_app php artisan config:clear
+docker exec -it bpkad_app php artisan route:clear
+
+# 2. Rebuild cache
+docker exec -it bpkad_app php artisan config:cache
+docker exec -it bpkad_app php artisan route:cache
+
+# 3. Verify routes ada
+docker exec -it bpkad_app php artisan route:list | grep login
+
+# 4. Restart app container
+docker compose -f docker-compose.prod.yml restart app
+
+# 5. Wait & test lagi
+sleep 10
+
+# Access tinker (database testing)
+docker exec -it bpkad_app php artisan tinker
+
+# Test 1: Check database connection
+DB::connection()->getPdo();
+
+# Test 2: Count rows di table
+DB::table('admins')->count();
+DB::table('permissions')->count();
+DB::table('roles')->count();
+
+# Test 3: List some data
+DB::table('bidangs')->get();
+
+# Test 4: Check new table structure (dari migration baru)
+Schema::getColumns('kegiatans');
+Schema::getColumns('subkegiatans');
+
+# Test 5: Exit tinker
+exit
+
+untuk migrate dan seeder baru ingin di jalankan di server
+
+# 1. Stop & remove old container
+docker compose -f docker-compose.prod.yml stop app
+docker rm bpkad_app
+
+# 2. Build & start dengan --build (force rebuild)
+docker compose -f docker-compose.prod.yml up -d --build app
+
+# 3. Wait & verify
+sleep 15
+docker ps | grep bpkad_app | grep -v bpkad_app_2
+
+# 4. Check volumes (apakah ada yang override files terbaru?)
+docker inspect bpkad_app | grep -A 20 "Mounts"
+
+# Lihat full docker-compose.prod.yml volumes section
+cat docker-compose.prod.yml | grep -A 30 "volumes:"
+
+# STEP 5.3: Run MIGRATION (dengan code terbaru)
+docker exec -it bpkad_app php artisan migrate --force
+
+# STEP 5.4: Run SEEDER
+docker exec -it bpkad_app php artisan db:seed --force
+
+
+
 ## 🎯 Ringkasan
 
 Untuk update backend di production server:
