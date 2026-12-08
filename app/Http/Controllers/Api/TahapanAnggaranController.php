@@ -58,6 +58,7 @@ class TahapanAnggaranController extends Controller
             'max:4',
                 Rule::unique('tahapan_anggarans', 'berlaku_mulai_triwulan')
                 ->where('tahun_anggaran', $request->input('tahun_anggaran'))
+                ->where('urutan', $request->input('urutan'))
                 ->whereNull('deleted_at'),
             ],
             'is_active' => 'required|boolean'
@@ -65,6 +66,7 @@ class TahapanAnggaranController extends Controller
 
         $tahapan = DB::transaction(function () use ($validated) {
             $trashed = TahapanAnggaran::onlyTrashed()
+                ->where('urutan', $validated['urutan'])
                 ->where('tahun_anggaran', $validated['tahun_anggaran'])
                 ->where('berlaku_mulai_triwulan', $validated['berlaku_mulai_triwulan'])
                 ->first();
@@ -123,6 +125,7 @@ class TahapanAnggaranController extends Controller
                 'max:4',
                 Rule::unique('tahapan_anggarans', 'berlaku_mulai_triwulan')
                     ->where('tahun_anggaran', $tahapan->tahun_anggaran)
+                    ->where('urutan', $request->input('urutan', $tahapan->urutan))
                     ->whereNull('deleted_at')
                     ->ignore($tahapan->id, 'id'),
             ],
@@ -130,14 +133,17 @@ class TahapanAnggaranController extends Controller
         ]);
 
         // Jika mengaktifkan tahapan ini, nonaktifkan tahapan lain di tahun yang sama
+        $tahunAnggaran = $tahapan->tahun_anggaran;
         DB::transaction(function () use ($tahapan, $validated, $tahunAnggaran) {
         // 1. Hapus permanen arsip soft delete yang bentrok jika database memakai strict UNIQUE index
-            if (isset($validated['berlaku_mulai_triwulan']) || isset($validated['tahun_anggaran'])) {
+            if (isset($validated['berlaku_mulai_triwulan']) || isset($validated['tahun_anggaran']) || isset($validated['urutan'])) {
                 $triwulan = $validated['berlaku_mulai_triwulan'] ?? $tahapan->berlaku_mulai_triwulan;
+                $urutan = $validated['urutan'] ?? $tahapan->urutan;
 
                 TahapanAnggaran::onlyTrashed()
                     ->where('tahun_anggaran', $tahunAnggaran)
                     ->where('berlaku_mulai_triwulan', $triwulan)
+                    ->where('urutan', $urutan)
                     ->forceDelete();
             }
 
@@ -151,8 +157,6 @@ class TahapanAnggaranController extends Controller
             // 3. Simpan perubahan tahapan saat ini
             $tahapan->update($validated);
         });
-
-        $tahapan->update($validated);
 
         return $this->success($tahapan, 'Tahapan anggaran updated successfully');
     }
