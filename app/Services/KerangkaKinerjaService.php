@@ -39,7 +39,22 @@ class KerangkaKinerjaService
     public function updateKerangka(KerangkaKinerja $kerangka, array $data): KerangkaKinerja
     {
         return DB::transaction(function () use ($kerangka, $data) {
+            $oldSnapshot = $kerangka->replicate(['id']);
+
             $kerangka->update($data);
+
+            // Jika sebelumnya sub_kegiatan dan parent/tahun/level berubah, hitung ulang pagu parent lama
+            if (
+                $oldSnapshot->jenis_level === 'sub_kegiatan' &&
+                (
+                    $oldSnapshot->tahun_anggaran !== $kerangka->tahun_anggaran ||
+                    $oldSnapshot->kegiatan_id !== $kerangka->kegiatan_id ||
+                    $oldSnapshot->program_id !== $kerangka->program_id ||
+                    $oldSnapshot->jenis_level !== $kerangka->jenis_level
+                )
+            ) {
+                $this->aggregateParentPagu($oldSnapshot);
+            }
 
             $this->syncRiwayatAndParentPagu($kerangka, $data);
 

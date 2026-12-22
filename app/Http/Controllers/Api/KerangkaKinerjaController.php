@@ -165,12 +165,26 @@ class KerangkaKinerjaController extends Controller
         }
 
         $validated = $request->validate([
+            'tahun_anggaran' => 'sometimes|integer',
+            'bidang_id' => 'sometimes|exists:bidangs,id',
+            'program_id' => 'sometimes|exists:programs,id',
+            'kegiatan_id' => 'nullable|exists:kegiatans,id',
+            'sub_kegiatan_id' => 'nullable|exists:subkegiatans,id',
+            'jenis_level' => 'sometimes|in:program,kegiatan,sub_kegiatan',
+            'indikator_id' => 'nullable|exists:indikators,id',
             'sifat_indikator' => 'sometimes|in:kumulatif,non_kumulatif',
             'target_capaian' => 'sometimes|numeric|min:0',
             'satuan' => 'nullable|string|max:50',
             'pagu_indikatif' => 'sometimes|numeric|min:0',
             'dasar_perubahan' => 'nullable|string',
         ]);
+
+        // ✓ Authorization check jika bidang_id diubah
+        if (!$user->hasRole('super_admin') && isset($validated['bidang_id']) && $validated['bidang_id'] != $kerangka->bidang_id) {
+            if (!$user->canAccessBidang($validated['bidang_id'])) {
+                return $this->error('Anda tidak memiliki akses ke bidang tujuan ini', 403);
+            }
+        }
 
         try {
             $kerangka = $this->kerangkaService->updateKerangka($kerangka, $validated);
