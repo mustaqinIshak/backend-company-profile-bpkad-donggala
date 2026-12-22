@@ -27,37 +27,60 @@ class KerangkaKinerjaService
                 $data
             );
 
-            // Simpan ke riwayat pagu jika pagu_indikatif ada
-            if (isset($data['pagu_indikatif']) && $data['jenis_level'] === 'sub_kegiatan') {
-                $activeTahapan = TahapanAnggaran::where('tahun_anggaran', $data['tahun_anggaran'])
-                    ->where('is_active', true)
-                    ->first();
-
-                if ($activeTahapan) {
-                    RiwayatPaguKinerja::updateOrCreate(
-                        [
-                            'kerangka_kinerja_id' => $kerangka->id,
-                            'tahapan_anggaran_id' => $activeTahapan->id,
-                        ],
-                        [
-                            'target_capaian' => $data['target_capaian'] ?? 0,
-                            'pagu_anggaran' => $data['pagu_indikatif'] ?? 0,
-                            'dasar_perubahan' => $data['dasar_perubahan'] ?? null,
-                        ]
-                    );
-
-                    // Update pagu_indikatif di kerangka jika tahapan aktif
-                    $kerangka->update(['pagu_indikatif' => $data['pagu_indikatif'] ?? 0]);
-                }
-            }
-
-            // Trigger aggregasi parent (bottom-up)
-            if ($data['jenis_level'] === 'sub_kegiatan') {
-                $this->aggregateParentPagu($kerangka);
-            }
+            $this->syncRiwayatAndParentPagu($kerangka, $data);
 
             return $kerangka->fresh();
         });
+    }
+
+    /**
+     * Update kerangka kinerja berdasarkan instance yang sudah ditemukan dan trigger aggregasi parent
+     */
+    public function updateKerangka(KerangkaKinerja $kerangka, array $data): KerangkaKinerja
+    {
+        return DB::transaction(function () use ($kerangka, $data) {
+            $kerangka->update($data);
+
+            $this->syncRiwayatAndParentPagu($kerangka, $data);
+
+            return $kerangka->fresh();
+        });
+    }
+
+    /**
+     * Sinkronisasi riwayat pagu pada tahapan aktif dan agregasi pagu parent untuk level sub_kegiatan
+     */
+    private function syncRiwayatAndParentPagu(KerangkaKinerja $kerangka, array $data): void
+    {
+        if ($kerangka->jenis_level !== 'sub_kegiatan') {
+            return;
+        }
+
+        if (
+            isset($data['pagu_indikatif']) ||
+            isset($data['target_capaian']) ||
+            array_key_exists('dasar_perubahan', $data)
+        ) {
+            $activeTahapan = TahapanAnggaran::where('tahun_anggaran', $kerangka->tahun_anggaran)
+                ->where('is_active', true)
+                ->first();
+
+            if ($activeTahapan) {
+                RiwayatPaguKinerja::updateOrCreate(
+                    [
+                        'kerangka_kinerja_id' => $kerangka->id,
+                        'tahapan_anggaran_id' => $activeTahapan->id,
+                    ],
+                    [
+                        'target_capaian' => $data['target_capaian'] ?? $kerangka->target_capaian ?? 0,
+                        'pagu_anggaran' => $data['pagu_indikatif'] ?? $kerangka->pagu_indikatif ?? 0,
+                        'dasar_perubahan' => $data['dasar_perubahan'] ?? null,
+                    ]
+                );
+            }
+        }
+
+        $this->aggregateParentPagu($kerangka);
     }
 
     /**

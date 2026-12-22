@@ -172,16 +172,8 @@ class KerangkaKinerjaController extends Controller
             'dasar_perubahan' => 'nullable|string',
         ]);
 
-        $validated['tahun_anggaran'] = $kerangka->tahun_anggaran;
-        $validated['bidang_id'] = $kerangka->bidang_id;
-        $validated['program_id'] = $kerangka->program_id;
-        $validated['kegiatan_id'] = $kerangka->kegiatan_id;
-        $validated['sub_kegiatan_id'] = $kerangka->sub_kegiatan_id;
-        $validated['jenis_level'] = $kerangka->jenis_level;
-        $validated['indikator_id'] = $kerangka->indikator_id;
-
         try {
-            $kerangka = $this->kerangkaService->saveOrUpdateKerangka($validated);
+            $kerangka = $this->kerangkaService->updateKerangka($kerangka, $validated);
 
             return $this->success(
                 $kerangka->load(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas', 'realisasiKinerjas']),
