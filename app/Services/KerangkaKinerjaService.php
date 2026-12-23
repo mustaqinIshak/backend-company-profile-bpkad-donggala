@@ -170,7 +170,7 @@ class KerangkaKinerjaService
     public function getLaporanTahunan(int $tahunAnggaran, ?int $bidangId = null): array
     {
         $query = KerangkaKinerja::where('tahun_anggaran', $tahunAnggaran)
-            ->with(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas', 'realisasiKinerjas']);
+            ->with(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas.tahapanAnggaran', 'realisasiKinerjas']);
 
         if ($bidangId) {
             $query->where('bidang_id', $bidangId);
@@ -182,8 +182,9 @@ class KerangkaKinerjaService
             $riwayatPagu = $kerangka->riwayatPaguKinerjas;
             $realisasi = $kerangka->realisasiKinerjas;
 
-            $paguMurni = $riwayatPagu->first(fn($r) => $r->tahapanAnggaran->urutan === 1);
-            $paguAkhir = $riwayatPagu->last();
+            $paguMurni = $riwayatPagu->first(fn ($r) => $r->tahapanAnggaran?->urutan === 1);
+            $paguAkhir = $kerangka->latestRiwayatPagu();
+            $targetAkhir = $paguAkhir?->target_capaian ?? 0;
 
             $totalRealisasiCapaian = $kerangka->sifat_indikator === 'kumulatif'
                 ? $realisasi->sum('realisasi_capaian')
@@ -206,7 +207,7 @@ class KerangkaKinerjaService
                 'pagu_murni' => $paguMurni?->pagu_anggaran ?? 0,
                 'target_murni' => $paguMurni?->target_capaian ?? 0,
                 'pagu_akhir' => $paguAkhir?->pagu_anggaran ?? 0,
-                'target_akhir' => $paguAkhir?->target_capaian ?? 0,
+                'target_akhir' => $targetAkhir,
                 'realisasi_tw1' => $realisasi->where('triwulan', 1)->first()?->realisasi_capaian ?? 0,
                 'realisasi_tw2' => $realisasi->where('triwulan', 2)->first()?->realisasi_capaian ?? 0,
                 'realisasi_tw3' => $realisasi->where('triwulan', 3)->first()?->realisasi_capaian ?? 0,
@@ -217,8 +218,8 @@ class KerangkaKinerjaService
                 'anggaran_tw3' => $realisasi->where('triwulan', 3)->first()?->realisasi_anggaran ?? 0,
                 'anggaran_tw4' => $realisasi->where('triwulan', 4)->first()?->realisasi_anggaran ?? 0,
                 'total_realisasi_anggaran' => $totalRealisasiAnggaran,
-                'persentase_capaian' => $kerangka->target_akhir > 0 
-                    ? ($totalRealisasiCapaian / $kerangka->target_akhir) * 100 
+                'persentase_capaian' => $targetAkhir > 0
+                    ? ($totalRealisasiCapaian / $targetAkhir) * 100
                     : 0,
                 'persentase_serapan_anggaran' => $persentaseSerapan,
             ];

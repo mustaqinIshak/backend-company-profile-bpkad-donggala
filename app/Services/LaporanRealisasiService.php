@@ -30,7 +30,7 @@ class LaporanRealisasiService
     {
         try {
             $kerangkas = KerangkaKinerja::where('tahun_anggaran', $tahun)
-                ->with(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas', 'realisasiKinerjas'])
+                ->with(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas.tahapanAnggaran', 'realisasiKinerjas'])
                 ->when($bidangId, fn($q) => $q->where('bidang_id', $bidangId))
                 ->orderBy('jenis_level')
                 ->orderBy('id')
@@ -63,7 +63,7 @@ class LaporanRealisasiService
         $realisasi = $kerangka->realisasiKinerjas;
 
         $paguMurni = $riwayatPagu->first(fn($r) => $r->tahapanAnggaran?->urutan === 1);
-        $paguAkhir = $riwayatPagu->sortBy(fn($r) => $r->tahapanAnggaran?->urutan)->last();
+        $paguAkhir = $kerangka->latestRiwayatPagu();
 
         $totalCapaian = $kerangka->sifat_indikator === 'kumulatif'
             ? $realisasi->sum('realisasi_capaian')
@@ -154,7 +154,7 @@ class LaporanRealisasiService
             }
 
             $paguMurni = $riwayatPagu->first(fn($r) => $r->tahapanAnggaran?->urutan === 1);
-            $paguAkhir = $riwayatPagu->sortBy(fn($r) => $r->tahapanAnggaran?->urutan)->last();
+            $paguAkhir = $kerangka->latestRiwayatPagu();
 
             if ($paguMurni) {
                 $totalPaguMurni += $paguMurni->pagu_anggaran;

@@ -103,15 +103,21 @@ class KerangkaKinerja extends Model
         return $this->bidang?->nama;
     }
 
+    /**
+     * Riwayat pagu dari tahapan anggaran dengan urutan tertinggi.
+     * Tidak bergantung pada urutan insert/ID baris di database.
+     */
+    public function latestRiwayatPagu(): ?RiwayatPaguKinerja
+    {
+        return $this->riwayatPaguKinerjas
+            ->sortBy(fn ($r) => $r->tahapanAnggaran?->urutan ?? 0)
+            ->last();
+    }
+
     // Get pagu_akhir from riwayatPaguKinerjas
     public function getPaguAkhirAttribute()
     {
-        $paguAkhir = $this->riwayatPaguKinerjas
-            ->sortBy(fn($r) => $r->tahapanAnggaran?->urutan ?? 0)
-            ->last()
-            ?->pagu_anggaran;
-        
-        return $paguAkhir ?? $this->pagu_indikatif;
+        return $this->latestRiwayatPagu()?->pagu_anggaran ?? $this->pagu_indikatif;
     }
 }
 

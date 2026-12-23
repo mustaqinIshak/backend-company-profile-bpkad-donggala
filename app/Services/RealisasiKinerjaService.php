@@ -21,15 +21,23 @@ class RealisasiKinerjaService
                 // Bisa di-log sebagai warning, tapi tetap simpan
             }
 
-            $realisasi = RealisasiKinerja::updateOrCreate(
-                [
-                    'kerangka_kinerja_id' => $data['kerangka_kinerja_id'],
-                    'triwulan' => $data['triwulan'],
-                ],
-                $data
-            );
+            $realisasi = RealisasiKinerja::firstOrNew([
+                'kerangka_kinerja_id' => $data['kerangka_kinerja_id'],
+                'triwulan' => $data['triwulan'],
+            ]);
 
-            return $realisasi->fresh()->load('kerangkaKinerja');
+            $createdBy = $data['created_by_id'] ?? auth()->id();
+            unset($data['created_by_id']);
+
+            $realisasi->fill($data);
+
+            if (! $realisasi->exists || $realisasi->created_by_id === null) {
+                $realisasi->created_by_id = $createdBy;
+            }
+
+            $realisasi->save();
+
+            return $realisasi->fresh()->load('kerangkaKinerja.riwayatPaguKinerjas.tahapanAnggaran');
         });
     }
 
@@ -45,9 +53,11 @@ class RealisasiKinerjaService
                 // Warning: realisasi melebihi target
             }
 
+            unset($data['created_by_id']);
+
             $realisasi->update($data);
 
-            return $realisasi->fresh()->load('kerangkaKinerja');
+            return $realisasi->fresh()->load('kerangkaKinerja.riwayatPaguKinerjas.tahapanAnggaran');
         });
     }
 
@@ -94,7 +104,7 @@ class RealisasiKinerjaService
             ? ($realisasi->realisasi_capaian / $kerangka->target_capaian) * 100
             : 0;
 
-        $paguAkhir = $kerangka->riwayatPaguKinerjas?->last()?->pagu_anggaran ?? $kerangka->pagu_indikatif;
+        $paguAkhir = $kerangka->latestRiwayatPagu()?->pagu_anggaran ?? $kerangka->pagu_indikatif;
         $persentaseSerapan = $paguAkhir > 0
             ? ($realisasi->realisasi_anggaran / $paguAkhir) * 100
             : 0;
@@ -197,7 +207,7 @@ class RealisasiKinerjaService
             ];
         }
 
-        $paguAkhir = $kerangka->riwayatPaguKinerjas?->last()?->pagu_anggaran ?? $kerangka->pagu_indikatif;
+        $paguAkhir = $kerangka->latestRiwayatPagu()?->pagu_anggaran ?? $kerangka->pagu_indikatif;
         if ($realisasi->realisasi_anggaran > $paguAkhir) {
             $persentase = ($realisasi->realisasi_anggaran / $paguAkhir) * 100;
             $warnings[] = [
