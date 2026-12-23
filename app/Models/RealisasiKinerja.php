@@ -15,6 +15,7 @@ class RealisasiKinerja extends Model
         'realisasi_capaian',
         'realisasi_anggaran',
         'keterangan',
+        'created_by_id',
     ];
 
     protected $casts = [

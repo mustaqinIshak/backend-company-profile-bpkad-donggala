@@ -107,6 +107,8 @@ class RealisasiKinerjaController extends Controller
             }
         }
 
+        $validated['created_by_id'] = $user->id;
+
         $realisasi = $this->realisasiService->saveRealisasi($validated);
 
         return response()->json([
@@ -118,7 +120,7 @@ class RealisasiKinerjaController extends Controller
 
     public function show($id): JsonResponse
     {
-        $realisasi = RealisasiKinerja::with(['kerangkaKinerja', 'creator'])->find($id);
+        $realisasi = RealisasiKinerja::with(['kerangkaKinerja.riwayatPaguKinerjas.tahapanAnggaran', 'creator'])->find($id);
 
         if (!$realisasi) {
             return response()->json([
@@ -273,7 +275,9 @@ class RealisasiKinerjaController extends Controller
 
     /**
      * Get realisasi kinerja untuk user yang di-filter berdasarkan bidang user
-     * Digunakan untuk staff yang hanya bisa melihat realisasi kinerja bidang mereka
+     * Digunakan untuk staff yang hanya bisa melihat realisasi kinerja bidang mereka.
+     * Untuk super_admin, dapat memfilter bidang tertentu melalui query `bidang_id`
+     * (jika tidak dikirim, akan menampilkan seluruh bidang).
      */
     public function getByMyBidang(Request $request): JsonResponse
     {
@@ -281,25 +285,38 @@ class RealisasiKinerjaController extends Controller
         $page = $request->query('page', 1);
         $perPage = $request->query('per_page', 50);
         $tahun = $request->query('tahun_anggaran');
+        $bidangId = $request->query('bidang_id');
 
-        // Get user's primary bidang
-        $userPrimaryBidang = $user->userBidangs()->where('is_primary', true)->first();
-        
-        if (!$userPrimaryBidang) {
-            return response()->json([
-                'success' => false,
-                'message' => 'User tidak memiliki bidang yang terikat'
-            ], 403);
+        if ($user->hasRole('super_admin')) {
+            // super_admin bebas memilih bidang; tanpa bidang_id berarti semua bidang
+            $targetBidangId = $bidangId ? (int) $bidangId : null;
+        } else {
+            // Get user's primary bidang
+            $userPrimaryBidang = $user->userBidangs()->where('is_primary', true)->first();
+
+            if (!$userPrimaryBidang) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'User tidak memiliki bidang yang terikat'
+                ], 403);
+            }
+
+            // Non super_admin selalu dibatasi ke bidang utamanya sendiri
+            $targetBidangId = (int) $userPrimaryBidang->bidang_id;
         }
 
-        // Build query: get realisasi kinerja through kerangka kinerja that belongs to user's bidang
-        $query = RealisasiKinerja::whereHas('kerangkaKinerja', function ($q) use ($userPrimaryBidang, $tahun) {
-            $q->where('bidang_id', $userPrimaryBidang->bidang_id);
-            
-            if ($tahun) {
-                $q->where('tahun_anggaran', $tahun);
-            }
-        })->with(['kerangkaKinerja']);
+        // Build query: get realisasi kinerja through kerangka kinerja that belongs to target bidang
+        $query = RealisasiKinerja::query()
+            ->whereHas('kerangkaKinerja', function ($q) use ($targetBidangId, $tahun) {
+                if ($targetBidangId !== null) {
+                    $q->where('bidang_id', $targetBidangId);
+                }
+
+                if ($tahun) {
+                    $q->where('tahun_anggaran', $tahun);
+                }
+            })
+            ->with(['kerangkaKinerja.subKegiatan']);
 
         $realisasis = $query->orderBy('created_at', 'desc')
             ->paginate($perPage, ['*'], 'page', $page);

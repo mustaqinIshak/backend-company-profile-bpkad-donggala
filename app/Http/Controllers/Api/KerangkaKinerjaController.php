@@ -31,7 +31,7 @@ class KerangkaKinerjaController extends Controller
         $page = (int)$request->query('page', 1);
 
         $query = KerangkaKinerja::where('tahun_anggaran', $tahun)
-            ->with(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas', 'realisasiKinerjas']);
+            ->with(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas.tahapanAnggaran', 'realisasiKinerjas']);
 
         // ✓ Authorization: Filter by user's bidangs if not super_admin
         if (!$user->hasRole('super_admin')) {
@@ -117,7 +117,7 @@ class KerangkaKinerjaController extends Controller
             $kerangka = $this->kerangkaService->saveOrUpdateKerangka($validated);
 
             return $this->success(
-                $kerangka->load(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas', 'realisasiKinerjas']),
+                $kerangka->load(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas.tahapanAnggaran', 'realisasiKinerjas']),
                 'Kerangka kinerja saved successfully',
                 201
             );
@@ -129,7 +129,7 @@ class KerangkaKinerjaController extends Controller
     public function show($id): JsonResponse
     {
         $user = auth()->user();
-        $kerangka = KerangkaKinerja::with(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas', 'realisasiKinerjas'])->find($id);
+        $kerangka = KerangkaKinerja::with(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas.tahapanAnggaran', 'realisasiKinerjas'])->find($id);
 
         if (!$kerangka) {
             return $this->error('Kerangka kinerja not found', 404);
@@ -190,7 +190,7 @@ class KerangkaKinerjaController extends Controller
             $kerangka = $this->kerangkaService->updateKerangka($kerangka, $validated);
 
             return $this->success(
-                $kerangka->load(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas', 'realisasiKinerjas']),
+                $kerangka->load(['bidang', 'program', 'kegiatan', 'subKegiatan', 'indikator', 'riwayatPaguKinerjas.tahapanAnggaran', 'realisasiKinerjas']),
                 'Kerangka kinerja updated successfully'
             );
         } catch (\Exception $e) {
