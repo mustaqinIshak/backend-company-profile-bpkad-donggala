@@ -28,6 +28,7 @@ class KerangkaKinerjaController extends Controller
         
         $tahun = $request->query('tahun', date('Y'));
         $bidangId = $request->query('bidang_id');
+        $search = trim((string) $request->query('search', ''));
         $page = (int)$request->query('page', 1);
 
         $query = KerangkaKinerja::where('tahun_anggaran', $tahun)
@@ -59,6 +60,29 @@ class KerangkaKinerjaController extends Controller
             $query->where('bidang_id', $bidangId);
         }
 
+        // Search by kode or nama on related program, kegiatan, sub kegiatan, and indikator
+        if ($search !== '') {
+            $like = "%{$search}%";
+
+            $query->where(function ($q) use ($like) {
+                $q->whereHas('program', function ($relation) use ($like) {
+                    $relation->where('kode', 'like', $like)
+                        ->orWhere('nama', 'like', $like);
+                })
+                ->orWhereHas('kegiatan', function ($relation) use ($like) {
+                    $relation->where('kode', 'like', $like)
+                        ->orWhere('nama', 'like', $like);
+                })
+                ->orWhereHas('subKegiatan', function ($relation) use ($like) {
+                    $relation->where('kode', 'like', $like)
+                        ->orWhere('nama', 'like', $like);
+                })
+                ->orWhereHas('indikator', function ($relation) use ($like) {
+                    $relation->where('nama', 'like', $like);
+                });
+            });
+        }
+
         $perPage = 50;
         $kerangkas = $query->orderBy('jenis_level')->paginate($perPage, ['*'], 'page', $page);
 
@@ -66,6 +90,7 @@ class KerangkaKinerjaController extends Controller
         $queryParams = array_filter([
             'tahun' => $tahun,
             'bidang_id' => $bidangId,
+            'search' => $search,
         ]);
         
         $queryString = !empty($queryParams) ? '?' . http_build_query($queryParams) : '?';
