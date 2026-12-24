@@ -21,17 +21,26 @@ class RealisasiKinerjaService
                 // Bisa di-log sebagai warning, tapi tetap simpan
             }
 
-            $realisasi = RealisasiKinerja::firstOrNew([
+            // Cari juga data yang sudah di-soft-delete agar input ulang
+            // untuk kerangka & triwulan yang sama me-restore data lama,
+            // bukan mencoba insert baru yang melanggar unique constraint.
+            $realisasi = RealisasiKinerja::withTrashed()->firstOrNew([
                 'kerangka_kinerja_id' => $data['kerangka_kinerja_id'],
                 'triwulan' => $data['triwulan'],
             ]);
+
+            $wasTrashed = $realisasi->exists && $realisasi->trashed();
+
+            if ($wasTrashed) {
+                $realisasi->deleted_at = null;
+            }
 
             $createdBy = $data['created_by_id'] ?? auth()->id();
             unset($data['created_by_id']);
 
             $realisasi->fill($data);
 
-            if (! $realisasi->exists || $realisasi->created_by_id === null) {
+            if (! $realisasi->exists || $realisasi->created_by_id === null || $wasTrashed) {
                 $realisasi->created_by_id = $createdBy;
             }
 
