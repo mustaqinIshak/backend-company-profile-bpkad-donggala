@@ -70,6 +70,46 @@ class DashboardController extends Controller
     }
 
     /**
+     * Get forecast list dengan pagination.
+     * GET /api/dashboard/forecast-paginated?tahun={tahun}&bidang_id={bidang_id}&page=1&per_page=10&search=&sifat_indikator=
+     */
+    public function forecastPaginated(Request $request): JsonResponse
+    {
+        $tahun = (int) $request->query('tahun', now()->year);
+        $bidangId = $request->query('bidang_id');
+        $page = max(1, (int) $request->query('page', 1));
+        $perPage = (int) $request->query('per_page', 10);
+        $perPage = max(1, min($perPage, 100));
+
+        try {
+            $data = $this->dashboardService->getForecastPaginated(
+                $tahun,
+                $bidangId ? (int) $bidangId : null,
+                $page,
+                $perPage,
+                [
+                    'search' => $request->query('search'),
+                    'sifat_indikator' => $request->query('sifat_indikator'),
+                ]
+            );
+
+            return response()->json([
+                'success' => true,
+                'data' => $data['data'],
+                'pagination' => $data['pagination'],
+                'summary' => $data['summary'],
+                'tahun_anggaran' => $data['tahun_anggaran'],
+                'bidang_id' => $data['bidang_id'],
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
      * Get forecast untuk single kerangka
      * GET /api/dashboard/forecast/{kerangkaKinerjaId}
      */

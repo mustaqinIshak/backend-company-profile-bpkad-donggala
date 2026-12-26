@@ -21,7 +21,7 @@ class DashboardMonitoringService
             $query->where('bidang_id', $bidangId);
         }
 
-        $kerangkas = $query->with(['realisasiKinerjas', 'bidang'])->get();
+        $kerangkas = $query->with(['realisasiKinerjas', 'bidang', 'riwayatPaguKinerjas.tahapanAnggaran'])->get();
 
         // Calculate KPI Cards
         $kpiCards = $this->calculateKpiCards($kerangkas);
@@ -169,7 +169,8 @@ class DashboardMonitoringService
     private function calculatePerbandinganBidang(int $tahun): array
     {
         $bidangs = Bidang::with(['kerangkaKinerjas' => function ($q) use ($tahun) {
-            $q->where('tahun_anggaran', $tahun)->with('realisasiKinerjas');
+            $q->where('tahun_anggaran', $tahun)
+                ->with(['realisasiKinerjas', 'riwayatPaguKinerjas.tahapanAnggaran']);
         }])->get();
 
         $comparison = [];
@@ -234,10 +235,28 @@ class DashboardMonitoringService
         $forecastingService = new ForecastingService();
         $forecastReport = $forecastingService->generateForecastReport($tahun, $bidangId);
 
+        // Preload kerangka for transform to avoid N+1 queries
+        $kerangkaIds = collect($forecastReport['forecasts'])->pluck('kerangka_kinerja_id')->all();
+        $kerangkaMap = KerangkaKinerja::with([
+                'indikator',
+                'program',
+                'kegiatan',
+                'subKegiatan',
+                'bidang',
+                'realisasiKinerjas',
+                'riwayatPaguKinerjas.tahapanAnggaran',
+            ])
+            ->whereIn('id', $kerangkaIds)
+            ->get()
+            ->keyBy('id');
+
         // Transform forecast items to match frontend ForecastData interface
         $transformedForecasts = collect($forecastReport['forecasts'])
-            ->map(function ($forecast) {
-                return $this->transformForecastData($forecast);
+            ->map(function ($forecast) use ($kerangkaMap) {
+                return $this->transformForecastData(
+                    $forecast,
+                    $kerangkaMap->get($forecast['kerangka_kinerja_id'])
+                );
             })
             ->values()
             ->all();
@@ -257,13 +276,109 @@ class DashboardMonitoringService
     }
 
     /**
+     * Get paginated forecast list.
+     * Supports filters: search, sifat_indikator.
+     */
+    public function getForecastPaginated(
+        int $tahun,
+        ?int $bidangId = null,
+        int $page = 1,
+        int $perPage = 10,
+        array $filters = []
+    ): array {
+        $baseQuery = KerangkaKinerja::query()
+            ->where('tahun_anggaran', $tahun)
+            ->with([
+                'indikator',
+                'program',
+                'kegiatan',
+                'subKegiatan',
+                'bidang',
+                'realisasiKinerjas',
+                'riwayatPaguKinerjas.tahapanAnggaran',
+            ])
+            ->orderBy('jenis_level')
+            ->orderBy('id');
+
+        if ($bidangId) {
+            $baseQuery->where('bidang_id', $bidangId);
+        }
+
+        $sifat = $filters['sifat_indikator'] ?? null;
+        if (in_array($sifat, ['kumulatif', 'non_kumulatif'], true)) {
+            $baseQuery->where('sifat_indikator', $sifat);
+        }
+
+        $search = trim((string) ($filters['search'] ?? ''));
+        if ($search !== '') {
+            $like = "%{$search}%";
+            $baseQuery->where(function ($q) use ($like) {
+                $q->whereHas('indikator', fn($relation) => $relation->where('nama', 'like', $like))
+                    ->orWhereHas('program', fn($relation) => $relation->where('nama', 'like', $like))
+                    ->orWhereHas('kegiatan', fn($relation) => $relation->where('nama', 'like', $like))
+                    ->orWhereHas('subKegiatan', fn($relation) => $relation->where('nama', 'like', $like));
+            });
+        }
+
+        $forecastingService = new ForecastingService();
+
+        // Summary is calculated over all filtered rows, not only current page
+        $allKerangkas = (clone $baseQuery)->get();
+        $allForecasts = [];
+        foreach ($allKerangkas as $kerangka) {
+            try {
+                $allForecasts[] = $forecastingService->calculateForecastForKerangka($kerangka, $tahun);
+            } catch (\Throwable $e) {
+                \Log::warning("Forecast calculation failed for kerangka {$kerangka->id}: {$e->getMessage()}");
+            }
+        }
+        $summary = $forecastingService->calculateAggregateStats($allForecasts);
+
+        $paginator = $baseQuery->paginate($perPage, ['*'], 'page', $page);
+
+        $data = collect($paginator->items())
+            ->map(function (KerangkaKinerja $kerangka) use ($forecastingService, $tahun) {
+                try {
+                    $forecast = $forecastingService->calculateForecastForKerangka($kerangka, $tahun);
+                    return $this->transformForecastData($forecast, $kerangka);
+                } catch (\Throwable $e) {
+                    \Log::warning("Forecast calculation failed for kerangka {$kerangka->id}: {$e->getMessage()}");
+                    return null;
+                }
+            })
+            ->filter()
+            ->values()
+            ->all();
+
+        return [
+            'tahun_anggaran' => $tahun,
+            'bidang_id' => $bidangId,
+            'data' => $data,
+            'summary' => $summary,
+            'pagination' => [
+                'current_page' => $paginator->currentPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+                'last_page' => $paginator->lastPage(),
+                'from' => $paginator->firstItem(),
+                'to' => $paginator->lastItem(),
+                'has_more_pages' => $paginator->hasMorePages(),
+            ],
+        ];
+    }
+
+    /**
      * Transform backend forecast structure to frontend ForecastData format
      */
-    private function transformForecastData(array $backendForecast): array
+    private function transformForecastData(array $backendForecast, ?KerangkaKinerja $kerangka = null): array
     {
-        $kerangka = KerangkaKinerja::with(['indikator', 'program', 'kegiatan', 'subKegiatan', 'bidang'])
-            ->find($backendForecast['kerangka_kinerja_id']);
-        
+        if (! $kerangka) {
+            $kerangka = KerangkaKinerja::with(['indikator', 'program', 'kegiatan', 'subKegiatan', 'bidang', 'realisasiKinerjas'])
+                ->find($backendForecast['kerangka_kinerja_id']);
+        }
+
+        $sifat = $backendForecast['kinerja']['sifat'] ?? ($kerangka?->sifat_indikator ?? 'non_kumulatif');
+
         // Build kerangka_nama from hierarchy
         $kerangka_nama = 'Kerangka ' . $backendForecast['kerangka_kinerja_id'];
         if ($kerangka) {
@@ -298,11 +413,21 @@ class DashboardMonitoringService
         $realisasiAnggaranHinggaTw2 = 0;
         
         if ($kerangka) {
-            $realisasiTw1 = $kerangka->realisasiKinerjas->where('triwulan', 1)->first();
-            $realisasiTw2 = $kerangka->realisasiKinerjas->where('triwulan', 2)->first();
-            
-            if ($realisasiTw1) $realisasiKinerjaHinggaTw2 += (float)$realisasiTw1->realisasi_capaian;
-            if ($realisasiTw2) $realisasiKinerjaHinggaTw2 += (float)$realisasiTw2->realisasi_capaian;
+            $realisasiTw1 = $kerangka->realisasiKinerjas->firstWhere('triwulan', 1);
+            $realisasiTw2 = $kerangka->realisasiKinerjas->firstWhere('triwulan', 2);
+
+            if ($sifat === 'kumulatif') {
+                // Kumulatif: jumlahkan realisasi TW1 + TW2
+                if ($realisasiTw1) $realisasiKinerjaHinggaTw2 += (float)$realisasiTw1->realisasi_capaian;
+                if ($realisasiTw2) $realisasiKinerjaHinggaTw2 += (float)$realisasiTw2->realisasi_capaian;
+            } else {
+                // Non-kumulatif: gunakan nilai TW terakhir yang tersedia (TW2 lalu TW1)
+                if ($realisasiTw2) {
+                    $realisasiKinerjaHinggaTw2 = (float)$realisasiTw2->realisasi_capaian;
+                } elseif ($realisasiTw1) {
+                    $realisasiKinerjaHinggaTw2 = (float)$realisasiTw1->realisasi_capaian;
+                }
+            }
             
             if ($realisasiTw1) $realisasiAnggaranHinggaTw2 += (float)$realisasiTw1->realisasi_anggaran;
             if ($realisasiTw2) $realisasiAnggaranHinggaTw2 += (float)$realisasiTw2->realisasi_anggaran;
@@ -311,7 +436,7 @@ class DashboardMonitoringService
         return [
             'kerangka_id' => $backendForecast['kerangka_kinerja_id'],
             'kerangka_nama' => $kerangka_nama,
-            'sifat_indikator' => $backendForecast['kinerja']['sifat'] === 'kumulatif' ? 'kumulatif' : 'non_kumulatif',
+            'sifat_indikator' => $sifat === 'kumulatif' ? 'kumulatif' : 'non_kumulatif',
             'target_capaian' => (string)($backendForecast['kinerja']['target_tahunan'] ?? 0),
             'pagu_akhir' => (string)($backendForecast['anggaran']['pagu_akhir'] ?? 0),
             

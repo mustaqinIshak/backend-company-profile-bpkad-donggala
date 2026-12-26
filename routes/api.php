@@ -312,6 +312,7 @@ Route::middleware([\App\Http\Middleware\SetTokenFromCookie::class, 'auth:sanctum
     Route::middleware('permission:view_dashboard_analytics')->group(function () {
         Route::get('/dashboard/ringkasan-kinerja', [DashboardController::class, 'ringkasanKinerja']);
         Route::get('/dashboard/forecast', [DashboardController::class, 'forecast']);
+        Route::get('/dashboard/forecast-paginated', [DashboardController::class, 'forecastPaginated']);
         Route::get('/dashboard/forecast/{kerangkaKinerjaId}', [DashboardController::class, 'forecastSingle']);
         Route::get('/dashboard/complete', [DashboardController::class, 'dashboardComplete']);
     });

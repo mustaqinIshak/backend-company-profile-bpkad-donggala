@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\KerangkaKinerja;
-use App\Models\RealisasiKinerja;
 use Illuminate\Support\Collection;
 
 class ForecastingService
@@ -17,18 +16,27 @@ class ForecastingService
      */
     public function calculateForecast(int $kerangkaKinerjaId, int $tahunAnggaran): array
     {
-        $kerangka = KerangkaKinerja::findOrFail($kerangkaKinerjaId);
-        
-        // Fetch existing realisasi data
-        $realisasiData = RealisasiKinerja::where('kerangka_kinerja_id', $kerangkaKinerjaId)
-            ->orderBy('triwulan')
-            ->get();
+        $kerangka = KerangkaKinerja::with(['realisasiKinerjas', 'riwayatPaguKinerjas.tahapanAnggaran'])
+            ->findOrFail($kerangkaKinerjaId);
+
+        return $this->calculateForecastForKerangka($kerangka, $tahunAnggaran);
+    }
+
+    /**
+     * Calculate forecast for a kerangka whose relations are already loaded.
+     * Avoids repeated queries when generating list/paginated forecasts.
+     */
+    public function calculateForecastForKerangka(KerangkaKinerja $kerangka, ?int $tahunAnggaran = null): array
+    {
+        $tahunAnggaran = $tahunAnggaran ?? (int) $kerangka->tahun_anggaran;
+
+        $realisasiData = $kerangka->relationLoaded('realisasiKinerjas')
+            ? $kerangka->realisasiKinerjas
+            : $kerangka->realisasiKinerjas()->orderBy('triwulan')->get();
 
         // Extract current realisasi by triwulan
         $realisasiByTw = $realisasiData->keyBy('triwulan');
-        
-        $currentTahun = now()->year;
-        $currentMonth = now()->month;
+
         $currentTw = $this->getCurrentTriwulan();
 
         // Calculate kinerja forecast
@@ -54,7 +62,7 @@ class ForecastingService
         );
 
         return [
-            'kerangka_kinerja_id' => $kerangkaKinerjaId,
+            'kerangka_kinerja_id' => $kerangka->id,
             'tahun_anggaran' => $tahunAnggaran,
             'kinerja' => $kinerjaForecast,
             'anggaran' => $anggaranForecast,
@@ -72,12 +80,11 @@ class ForecastingService
         $sifat = $kerangka->sifat_indikator; // 'kumulatif' or 'non_kumulatif'
 
         // Collect realized values for completed TW
-        $realizedByTw = [
-            1 => $realisasiByTw->get(1)?->realisasi_capaian,
-            2 => $realisasiByTw->get(2)?->realisasi_capaian,
-            3 => $realisasiByTw->get(3)?->realisasi_capaian,
-            4 => $realisasiByTw->get(4)?->realisasi_capaian,
-        ];
+        $realizedByTw = [];
+        foreach ([1, 2, 3, 4] as $tw) {
+            $realisasi = $realisasiByTw->get($tw);
+            $realizedByTw[$tw] = $realisasi !== null ? (float) $realisasi->realisasi_capaian : null;
+        }
 
         $tw3Projection = null;
         $tw4Projection = null;
@@ -85,11 +92,11 @@ class ForecastingService
         if ($sifat === 'kumulatif') {
             // For cumulative indicators: average progress per TW
             $completedTws = collect($realizedByTw)->filter(fn($v) => $v !== null);
-            
+
             if ($completedTws->count() > 0) {
                 // Average capaian per triwulan yang sudah berjalan
                 $avgPerTw = $completedTws->sum() / $completedTws->count();
-                
+
                 // Project remaining TW
                 $remainingTws = 4 - $completedTws->count();
                 $tw4Projection = min(
@@ -106,42 +113,24 @@ class ForecastingService
                 }
             }
         } else {
-            // For non-cumulative indicators: average delta between TW
-            $completedTws = collect($realizedByTw)
-                ->filter(fn($v) => $v !== null)
-                ->values();
+            // Non-kumulatif: capaian tahunan = nilai TW terakhir (bukan penjumlahan).
+            // Jika belum ada realisasi bernilai > 0, gunakan proyeksi linear berbasis target
+            // agar dashboard tidak selalu menampilkan 0% tanpa informasi apa pun.
+            $observed = collect($realizedByTw)->filter(fn($v) => $v !== null);
+            $hasMeaningfulData = $observed->contains(fn($v) => $v > 0);
 
-            if ($completedTws->count() >= 2) {
-                // Calculate deltas
-                $deltas = [];
-                for ($i = 1; $i < $completedTws->count(); $i++) {
-                    $deltas[] = (float)$completedTws[$i] - (float)$completedTws[$i - 1];
-                }
+            if (! $hasMeaningfulData) {
+                $tw3Projection = round($target * 3 / 4, 2);
+                $tw4Projection = round($target, 2);
+            } else {
+                // TW yang sudah terisi memakai nilai aktual; TW yang belum dihitung proyeksinya
+                $tw3Projection = $realizedByTw[3] !== null
+                    ? $realizedByTw[3]
+                    : $this->projectNonKumulatif($realizedByTw, 3, $target);
 
-                $avgDelta = count($deltas) > 0 ? array_sum($deltas) / count($deltas) : 0;
-                $lastRealized = (float)$completedTws->last();
-
-                // Project TW3 & TW4
-                if ($realizedByTw[3] === null && $realizedByTw[2] !== null) {
-                    $tw3Projection = min(
-                        $lastRealized + $avgDelta,
-                        100  // Max 100% for non-cumulative
-                    );
-                }
-
-                $tw4Projection = min(
-                    $lastRealized + ($avgDelta * (4 - $completedTws->count())),
-                    100
-                );
-            } elseif ($completedTws->count() === 1) {
-                // Only one TW data: estimate remaining based on comparison to target
-                $lastRealized = (float)$completedTws->first();
-                $remainingTargetPercentage = ($target - $lastRealized) / (4 - 1);
-
-                if ($realizedByTw[3] === null) {
-                    $tw3Projection = min($lastRealized + $remainingTargetPercentage, 100);
-                }
-                $tw4Projection = min($lastRealized + ($remainingTargetPercentage * (4 - 1)), 100);
+                $tw4Projection = $realizedByTw[4] !== null
+                    ? $realizedByTw[4]
+                    : $this->projectNonKumulatif($realizedByTw, 4, $target);
             }
         }
 
@@ -158,6 +147,61 @@ class ForecastingService
         ];
 
         return $result;
+    }
+
+    /**
+     * Project a non-cumulative indicator for a given TW using observed values.
+     */
+    private function projectNonKumulatif(array $realizedByTw, int $targetTw, float $target): float
+    {
+        $pairs = [];
+        foreach ([1, 2, 3, 4] as $tw) {
+            if ($tw < $targetTw && $realizedByTw[$tw] !== null) {
+                $pairs[$tw] = $realizedByTw[$tw];
+            }
+        }
+
+        // Jika data sebelum targetTw tidak ada, fallback ke seluruh data yang tersedia
+        if (empty($pairs)) {
+            foreach ([1, 2, 3, 4] as $tw) {
+                if ($realizedByTw[$tw] !== null && $tw !== $targetTw) {
+                    $pairs[$tw] = $realizedByTw[$tw];
+                }
+            }
+        }
+
+        if (empty($pairs)) {
+            return round($target * $targetTw / 4, 2);
+        }
+
+        $lastTw = array_key_last($pairs);
+        $lastValue = $pairs[$lastTw];
+        $projected = $lastValue;
+
+        if (count($pairs) >= 2) {
+            $keys = array_keys($pairs);
+            $deltas = [];
+
+            for ($i = 1; $i < count($keys); $i++) {
+                $gap = $keys[$i] - $keys[$i - 1];
+                if ($gap > 0) {
+                    $deltas[] = ($pairs[$keys[$i]] - $pairs[$keys[$i - 1]]) / $gap;
+                }
+            }
+
+            $avgDelta = count($deltas) > 0 ? array_sum($deltas) / count($deltas) : 0;
+            $projected = $lastValue + ($avgDelta * ($targetTw - $lastTw));
+        } else {
+            // Satu data: asumsikan bergerak linear menuju target hingga TW4
+            $remainingQuarters = 4 - $lastTw;
+            $gapToTarget = max($target - $lastValue, 0);
+            $perTw = $remainingQuarters > 0 ? $gapToTarget / $remainingQuarters : 0;
+            $projected = $lastValue + ($perTw * max($targetTw - $lastTw, 0));
+        }
+
+        $cap = $target > 0 ? max($target, 100.0) : 100.0;
+
+        return round(max(0, min($projected, $cap)), 2);
     }
 
     /**
@@ -279,8 +323,9 @@ class ForecastingService
      */
     public function generateForecastReport(int $tahun, ?int $bidangId = null): array
     {
-        $query = KerangkaKinerja::where('tahun_anggaran', $tahun);
-        
+        $query = KerangkaKinerja::where('tahun_anggaran', $tahun)
+            ->with(['realisasiKinerjas', 'riwayatPaguKinerjas.tahapanAnggaran']);
+
         if ($bidangId) {
             $query->where('bidang_id', $bidangId);
         }
@@ -290,8 +335,8 @@ class ForecastingService
 
         foreach ($kerangkas as $kerangka) {
             try {
-                $forecasts[] = $this->calculateForecast($kerangka->id, $tahun);
-            } catch (\Exception $e) {
+                $forecasts[] = $this->calculateForecastForKerangka($kerangka, $tahun);
+            } catch (\Throwable $e) {
                 \Log::warning("Forecast calculation failed for kerangka {$kerangka->id}: {$e->getMessage()}");
             }
         }
@@ -310,7 +355,7 @@ class ForecastingService
     /**
      * Calculate aggregate statistics from multiple forecasts
      */
-    private function calculateAggregateStats(array $forecasts): array
+    public function calculateAggregateStats(array $forecasts): array
     {
         if (empty($forecasts)) {
             return [];
@@ -327,11 +372,19 @@ class ForecastingService
         $onTrackCount = collect($forecasts)
             ->where('risk_status.overall_status', 'On Track')
             ->count();
+        $perluPerhatianCount = collect($forecasts)
+            ->where('risk_status.overall_status', 'Perlu Perhatian')
+            ->count();
+        $berisikoCount = collect($forecasts)
+            ->where('risk_status.overall_status', 'Berisiko Tidak Tercapai')
+            ->count();
 
         return [
             'total_kerangka' => count($forecasts),
             'on_track_count' => $onTrackCount,
             'on_track_percentage' => round(($onTrackCount / max(count($forecasts), 1)) * 100, 2),
+            'perlu_perhatian_count' => $perluPerhatianCount,
+            'berisiko_count' => $berisikoCount,
             'avg_kinerja_projection' => $kinerjaProjections->avg(),
             'avg_anggaran_projection_percentage' => round(
                 $anggaranProjections->avg(),
