@@ -61,10 +61,23 @@ class DashboardMonitoringService
             : 0;
 
         // Calculate rata-rata capaian kinerja
-        $allRealisasi = $kerangkas->flatMap(fn($k) => $k->realisasiKinerjas);
-        $totalPersentaseCapaian = $allRealisasi->sum(fn($r) => (float)($r->persentase_capaian ?? 0));
-        $countRealisasi = $allRealisasi->count();
-        $rataRataCapaian = $countRealisasi > 0 
+        // persentase_capaian tidak tersimpan di tabel realisasi_kinerjas,
+        // jadi hitung per realisasi dari realisasi_capaian / target_capaian.
+        $totalPersentaseCapaian = 0;
+        $countRealisasi = 0;
+
+        foreach ($kerangkas as $kerangka) {
+            $target = (float) $kerangka->target_capaian;
+
+            foreach ($kerangka->realisasiKinerjas as $realisasi) {
+                $totalPersentaseCapaian += $target > 0
+                    ? ((float) $realisasi->realisasi_capaian / $target) * 100
+                    : 0;
+                $countRealisasi++;
+            }
+        }
+
+        $rataRataCapaian = $countRealisasi > 0
             ? round($totalPersentaseCapaian / $countRealisasi, 2)
             : 0;
 
